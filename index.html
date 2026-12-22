@@ -2,17 +2,49 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#141319">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>KERBY · Минск · 760 м</title>
+<script id="deviceSwitch">
+// Только при открытии страницы. Поворот экрана и изменение размера окна не прервут заезд.
+(function () {
+  function useTouchControls(nav) {
+    var ua = nav.userAgent || '';
+    var platform = nav.platform || '';
+    var points = Number(nav.maxTouchPoints) || 0;
+    var matches = function (q) { return !!(window.matchMedia && window.matchMedia(q).matches); };
+    // У некоторых телевизоров браузер сообщает Android или Mobile.
+    if (/smart[ _-]?tv|android[ _-]?tv|google[ _-]?tv|hbbtv|netcast|web[o0]s|tizen|vidaa|bravia|aft[a-z0-9]+\b|fire[ _-]?tv|crkey|chromecast|appletv|roku|viera|xbox|playstation|nintendo|\btv\b/i.test(ua)) return false;
+    if (/iPhone|iPad|iPod|Windows Phone/i.test(ua)) return true;
+    // Safari на iPad может запрашивать настольную версию сайта.
+    if (/MacIntel|Macintosh/i.test(platform + ' ' + ua) && points > 1) return true;
+    if (nav.userAgentData && nav.userAgentData.mobile) return true;
+    if (/Android|Silk\//i.test(ua)) return /Mobile|Tablet|Silk\//i.test(ua) || points > 0 || matches('(pointer: coarse)');
+    if (/Windows NT|Macintosh|CrOS/i.test(ua)) return false;
+    if (/Mobi|Tablet|Kindle|iOS|HarmonyOS/i.test(ua)) return true;
+    return points > 0 && matches('(pointer: coarse)') && !matches('(hover: hover)');
+  }
+  var mode = new URLSearchParams(location.search).get('mode');
+  if (mode === 'mobile') return;
+  // Отдельно скачанный мобильный файл остаётся доступен офлайн.
+  if (mode !== 'tv' && (location.protocol === 'file:' || useTouchControls(navigator))) return;
+  var next = new URL('kerby-tv.html', location.href);
+  if (next.pathname === location.pathname) return;
+  next.search = location.search;
+  next.hash = location.hash;
+  document.documentElement.setAttribute('data-tv', '');
+  try { location.replace(next.href); }
+  catch (_) { document.documentElement.removeAttribute('data-tv'); }
+})();
+</script>
 <link rel="icon" id="appIcon">
 <style>
 *{box-sizing:border-box;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 :root{--accent:#d9baff;--margin:clamp(10px,2.7vh,27px);--edge:max(var(--margin),env(safe-area-inset-left),env(safe-area-inset-right));--bottom:max(4vh,env(safe-area-inset-bottom));--step:clamp(39px,8vh,64px);--pad:clamp(6px,1.3vh,12px);--glass:linear-gradient(150deg,#18232fdc,#0b111bec);--sz:clamp(62px,min(18.6vh,11.45vw),124px);color-scheme:dark}
 body,html{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none;color:#fff;background:#101721;font:700 14px/1.1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif;font-variant-numeric:tabular-nums}
 canvas{display:block;pointer-events:none}
-#scene,#visor,#ui,#shade,#wait,#menu,#rotate{position:fixed;inset:0;width:100%;height:100%}
+#scene,#visor,#ui,#shade,#wait,#menu,#rotate{position:fixed;inset:0;width:100%;height:100%;height:100dvh}
 #shade{background:radial-gradient(ellipse at 50% 49%,transparent 55%,#0a111826 85%,#0004),linear-gradient(#070e1f3b,transparent 23%,transparent 71%,#06090e36);pointer-events:none}
 button{color:inherit;cursor:pointer;background:none;font:inherit;border:0;padding:0;display:flex;align-items:center;justify-content:center;gap:6px;outline-offset:3px}
 button:active{filter:brightness(1.3)}
@@ -55,6 +87,7 @@ svg{width:48%;height:48%;stroke:currentColor;fill:none;stroke-width:1.9;stroke-l
 #left,#right{bottom:var(--bottom);gap:clamp(8px,1.6vw,22px);align-items:end}
 .drive{width:var(--sz);height:var(--sz);background:linear-gradient(155deg,#1d2735a1,#090f19bd);border:2px solid #ffffff96;box-shadow:inset 0 1px 9px #fff1,0 4px 15px #0003;border-radius:27%;flex-direction:column;gap:8%;text-shadow:0 1px 4px #0005;font-size:clamp(11px,calc(var(--sz)*.152),18px);font-weight:850;letter-spacing:.045em}
 #left button{border-radius:50%;height:var(--sz)}
+.drive>*{pointer-events:none}
 #left svg{width:54%;height:54%;stroke-width:2.6}
 #left .held{background:#e8f4ffe0;color:#141824;border-color:white}
 #gas,#brake{border-radius:calc(var(--sz)*.22);height:calc(var(--sz)*1.19);width:calc(var(--sz)*.94);color:white}
@@ -92,6 +125,8 @@ svg{width:48%;height:48%;stroke:currentColor;fill:none;stroke-width:1.9;stroke-l
 }
 @media(max-height:350px){#card{padding:.75em;gap:.45em}#card button{height:2.5em}} @media(max-width:600px){#times{padding:0 5px;gap:5px}.stat b{font-size:12px}.stat span{font-size:8px}#meter{width:75px}#meter small{font-size:7px}#options{gap:3px}#weather button{padding:0 4px}}
 @media(orientation:portrait){#rotate{display:flex}}
+html[data-tv] #rotate,html[data-tv] #ui{display:none}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #mapbox{cursor:pointer;isolation:isolate}
 #mapbox:after{content:'+';display:grid;place-content:center;position:absolute;right:4%;top:5%;border:1px solid #fff9;border-radius:50%;background:#101a24ba;font-size:clamp(12px,2vh,17px);width:1.26em;height:1.26em;line-height:1;color:white}
 #practice{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:8vw;background:radial-gradient(ellipse at 29% 56%,#253440,#101722 68%);z-index:3}
@@ -198,6 +233,7 @@ async function library(){
   }
 }
 try {
+if (!document.documentElement.hasAttribute('data-tv')) {
 const THREE=await library();
 
 // map
@@ -1487,7 +1523,7 @@ function drawRain(dt){
 }
 let baseFov=63,resetView=true,lastTire=new V(900,0,0),lastDirection=new V(),lookH=0;
 function resize(){
- let w=innerWidth,h=innerHeight;const dpr=Math.min(devicePixelRatio||1,Math.sqrt(1760000/(w*h)),2);
+ const {width:w,height:h}=renderer.domElement.getBoundingClientRect();if(!(w>0&&h>0))return;const dpr=Math.min(devicePixelRatio||1,Math.sqrt(1760000/(w*h)),2);
  renderer.setPixelRatio(dpr);renderer.setSize(w,h,false);renderer.getDrawingBufferSize(bufferSize.value);
  visor.width=Math.round(w*dpr);visor.height=Math.round(h*dpr);
  cam.aspect=w/h;baseFov=clamp(64+(1.95-cam.aspect)*10,60,78);cam.fov=baseFov;cam.updateProjectionMatrix();
@@ -1588,6 +1624,10 @@ function buttons(){
 function release(){keys.clear();fingers.clear();for(let key in inputs)inputs[key]=0;dirty=true}
 for(let id in inputs){
  const b=$(id);
+ // Педали и руль реагируют на Pointer Events. Не даём WebKit превратить два касания в зум.
+ for(const type of ['touchstart','touchend','gesturestart','dblclick']){
+  b.addEventListener(type,e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+ }
  b.addEventListener('pointerdown',e=>{
   if(paused||demo)return;
   e.preventDefault();b.setPointerCapture(e.pointerId);fingers.set(e.pointerId,id);buttons()
@@ -1659,11 +1699,27 @@ window.addEventListener('keyup',e=>{keys.delete(e.code);buttons()});
 window.addEventListener('contextmenu',e=>e.preventDefault());
 window.addEventListener('blur',()=>{release();if(car.speed>.1||demo)pause(true)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){release();if(!staging||car.speed>.1||demo)pause(true)}});
-window.addEventListener('resize',()=>{resize();dirty=true;if(innerHeight>innerWidth&&(car.speed>.1||!staging||demo))pause(true)});
+// На iOS окончательный размер кадра может установиться позже события поворота.
+let sizeFrame=0;
+function fitView(){
+ if(sizeFrame)return;
+ sizeFrame=requestAnimationFrame(()=>{
+  sizeFrame=0;
+  const canvas=renderer.domElement;
+  if(!canvas.clientWidth||!canvas.clientHeight)return;
+  resize();dirty=true;
+  if(cam.aspect<1&&!paused&&(car.speed>.1||!staging||demo))pause(true);
+  if(paused&&cam.aspect>=1)render(0)
+ })
+}
+if(window.ResizeObserver)new ResizeObserver(fitView).observe(renderer.domElement);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',fitView);
+for(const event of ['resize','pageshow','fullscreenchange'])window.addEventListener(event,fitView);
+window.addEventListener('orientationchange',()=>{fitView();setTimeout(fitView,350)});
 let last=performance.now(),accumulator=0;
 function frame(now){
  const dt=clamp((now-last)/1000,0,.12);last=now;
- if(!paused&&innerWidth>=innerHeight){
+ if(!paused&&cam.aspect>=1){
   if(car.speed>.001||inputs.gas||inputs.brake||inputs.l||inputs.r||Math.abs(car.steer)>.001||demo||car.throttle>.001||car.wall>0||!staging||wet||dirty){
    accumulator+=dt;
    while(accumulator>=1/120){
@@ -1717,6 +1773,7 @@ $('practiceGo').onclick=()=>{
 
 restart();loadBest();resize();render(0);$('wait').hidden=true;last=performance.now();requestAnimationFrame(frame);
 
+}
 } catch (e) {console.error(e);$('wait').hidden=false;$('loading').textContent='Не удалось запустить симулятор. Откройте файл в браузере с WebGL. '+String(e.message).slice(0,120)}
 </script>
 <!-- Three.js r160. Запасная копия на случай недоступности CDN.
