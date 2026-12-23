@@ -133,6 +133,38 @@ body[data-page=race].quiet{cursor:none}
  #hardware{font-size:.77rem}
 }
 @media (orientation:portrait){:root{--u:1.35vw} #menuColumn{width:53vw}#weather button span,#raceHint{display:none}#meter{font-size:.78rem} #configBody{grid-template-columns:1fr}#calibrate{margin-top:1em}#plan{height:auto}#hints{font-size:.8rem}#hardware{max-width:65vw}}
+
+#deltaBox,#sectors{position:absolute;display:flex;align-items:center;color:#e3daf1;pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+#deltaBox{left:50%;transform:translateX(-50%);background:linear-gradient(120deg,#14111ef2,#1e172dee);gap:.45em;justify-content:center;min-width:6.5em;padding:.22em .55em .38em;border-radius:.39em;line-height:1;box-shadow:0 2px 6px #0002}
+#deltaBox span{font-size:.77em;color:#d8b8ff}
+#liveDelta{letter-spacing:.015em;font-weight:800}
+#deltaBox i{position:absolute;inset:auto 10% .17em;height:.11em;background:#ffffff2e}
+#deltaBox i:after{content:'';position:absolute;left:50%;width:1px;height:180%;bottom:0;background:#fff9}
+#gapFill{display:block;width:50%;height:100%;margin-left:50%;transform-origin:0 50%;transform:scaleX(0)}
+#sectors{gap:.22em}
+#sectors>div{display:flex;gap:.45em;align-items:baseline;color:#c7bddb;background:#14111dde;border-radius:.4em;padding:.45em .51em;font-weight:800;line-height:1;border-bottom:2px solid #ffffff24}
+#sectors b{font-size:1.1em;color:#f5f2fc;min-width:3.24em;text-align:right;font-weight:750}
+#sectors .current{color:#e5c7ff;border-color:#c191ff;background:#482573ec}
+#sectors .fast{color:#61ecaf;border-color:#4fe4a2}
+#sectors .done{border-color:#e8bc66}
+#summary{padding:1.12em;border-radius:1em;background:linear-gradient(130deg,#171320fa,#151220ed);border:1px solid #c09bed40;font-weight:650;font-variant-numeric:tabular-nums;text-align:left}
+.sumTop,.sumTotal{display:flex;align-items:center;justify-content:space-between}
+.sumTop strong{font-size:1.35em}
+.sumTop span{font-size:.91em;color:#c8bfd1}
+.sumGrid{display:grid;grid-template-columns:1.48fr repeat(3,1fr);gap:.82em .52em;margin:1.15em 0;align-items:baseline}
+.sumGrid b{text-align:right}
+.sumGrid span,.sumGrid b:nth-child(-n+4){color:#c7bed8;font-weight:600}
+.sumGrid b:nth-child(n+10),.sumTotal strong{color:#d7adff}
+.sumTotal{padding-top:.87em;border-top:1px solid #ffffff26}
+.sumTotal strong{font-size:1.16em}
+
+#deltaBox{top:calc(var(--y) + 4.36rem);font-size:1.22rem}
+#sectors{top:calc(var(--y) + 3.84rem);left:var(--x);font-size:.97rem}
+#mapbox{top:calc(var(--y) + 6.45rem)}
+#note{top:calc(var(--y) + 6.8rem)}
+#summary{display:none;position:absolute;right:6.25vw;width:30em;font-size:1.09rem;padding:1.56em}
+body[data-page=pause] #summary{display:block}
+#configList button{height:2.5em}
 </style>
 </head>
 <body data-page="home">
@@ -145,6 +177,8 @@ body[data-page=race].quiet{cursor:none}
 <div class="stat"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v5q0 7-6 7T6 8ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 15v6m-5 0h10"/></svg>ЛУЧШИЙ</span><b id="best">--:--.---</b></div>
 </div>
 <div id="meter"><div class="row"><b id="speed">0</b><small>КМ/Ч</small></div><div id="rev"></div></div>
+<div id="deltaBox" aria-label="Дельта к лучшему кругу"><span>Δ</span><strong id="liveDelta">--.---</strong><i><b id="gapFill"></b></i></div>
+<div id="sectors" aria-label="Время секторов"><div>S1 <b id="sector0">--.---</b></div><div>S2 <b id="sector1">--.---</b></div><div>S3 <b id="sector2">--.---</b></div></div>
 <div id="options">
 <div class="panel" id="weather">
 <button id="dry" title="Сухо" aria-label="Сухо" aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg><span>СУХО</span></button>
@@ -171,6 +205,13 @@ body[data-page=race].quiet{cursor:none}
 <div id="pauseTitle" hidden><img id="menuBrand" alt="KERBY"><strong>Пауза</strong></div>
 <nav id="menuList" aria-label="Меню заезда"></nav>
 </section>
+<aside id="summary">
+<div class="sumTop"><strong>Секторы</strong><span id="summaryMode"></span></div>
+<div class="sumGrid"><span>Секунды</span><b>S1</b><b>S2</b><b>S3</b>
+<span>Последний</span><b id="last0"></b><b id="last1"></b><b id="last2"></b>
+<span>Лучшие</span><b id="pb0"></b><b id="pb1"></b><b id="pb2"></b></div>
+<div class="sumTotal"><span>Идеальный круг</span><strong id="idealLap"></strong></div>
+</aside>
 </main>
 <section id="practice" class="sheet" hidden>
 <canvas id="plan" width="650" height="1120" aria-label="Схема 26 поворотов"></canvas>
@@ -240,7 +281,7 @@ const widths=pts.map((p,i)=>{
  return w
 });
 const half=widths.map((w,i)=>Math.min(w,(widths[wrap(i-2)]+widths[wrap(i+2)]+2*w)/4));
-const kerb=curvature.map((k,i)=>Math.abs(k)>.072&&turns.some(j=>Math.abs(i-j)<17)?Math.sign(k):0);
+const splits=[600,1300]; // 240 и 520 м
 const route=pts.map((p,i)=>{
  let k=0;
  for(let j=-9;j<=9;j++)k+=curvature[wrap(i+j)]/19;
@@ -272,97 +313,101 @@ const pitCenter=i=>at(i,Math.max(0,outer[i]-1.99)*smooth01((station(i)-pitStart)
 const pitTrace=Array.from({length:pitEnd-pitStart+1},(_,n)=>pitCenter(wrap(pitStart+n)));
 
 // physics
-const start=wrap(-31), car={}, inputs={gas:0,brake:0,l:0,r:0}, mass=168;
+const start=wrap(-31), car={}, inputs={gas:0,brake:0,l:0,r:0};
+let driverKg=75,mass=175;
 let wet=false, chase=false, help=true,showGhost=true, paused=false,elapsed=0,lap=1,staging=true,progress=0,log=[],best=null,simTime=0;
 const damp=(a,b,f,dt)=>a+(b-a)*(1-Math.exp(-dt*f));
 function locate(index){
  const p=pts[index];
- Object.assign(car,{x:p.x,z:p.z,i:index,h:heading[index],vx:0,vz:0,speed:0,yaw:0,steer:0,spin:0,slide:0,rumble:0,cool:0,wall:0,lean:0,throttle:0,previousKerb:false,offset:0,pit:false});
+ Object.assign(car,{x:p.x,z:p.z,i:index,h:heading[index],vx:0,vz:0,speed:0,yaw:0,steer:0,spin:0,slide:0,rumble:0,cool:0,wall:0,lean:0,throttle:0,rpm:1400,decel:0,wheelspin:0,lock:0,lift:0,vy:0,hitSide:0,impact:0,hitId:0,scrape:0,offset:0,pit:false,lastS:index});
 }
 function restart(){
- locate(start);elapsed=0;lap=1;staging=true;progress=0;log=[];resetView=true
+ mass=100+(demo?75:driverKg);resetSplits();locate(start);elapsed=0;lap=1;staging=true;progress=0;log=[];resetView=true
 }
-const recordKey=()=> 'minsk760-v3-'+(wet?'wet':'dry');
+const recordKey=()=> 'minsk760-gx270-v1-'+(wet?'wet':'dry')+'-'+driverKg;
+const samplesPerStep=4;
+let sectors=[],previousSectors=[],ideal=[],trace=[],lastGate=0,liveGap=null;
+function resetSplits(){
+ sectors=[];trace=[0];lastGate=0;liveGap=null
+}
 function loadBest(){
- best=null;
- try{const b=JSON.parse(localStorage.getItem(recordKey()));if(b?.time>1&&b.frames?.length>20)best=b}catch{}
+ best=null;ideal=[];previousSectors=[];resetSplits();
+ try{
+   const b=JSON.parse(localStorage.getItem(recordKey()));
+   if(b?.time>1&&b.frames?.length>20&&b.trace?.length===N*samplesPerStep+1&&b.sectors?.length===3){
+     best=b;ideal=(b.ideal||b.sectors).slice();previousSectors=b.sectors.slice()
+   }
+ }catch{}
 }
 function sample(){return [elapsed,car.x,car.z,car.h,car.steer].map(x=>+x.toFixed(4))}
-function timing(old,dt){
- if(car.pit){staging=true;elapsed=0;progress=0;log.length=0;return}
- let n=car.i,step=mod(n-old+N/2,N)-N/2;
- if(!staging){
-   elapsed+=dt;progress+=step;
-   if(!log.length||elapsed-log[log.length-1][0]>=.0499)log.push(sample());
- }
- if(old>N-15&&n<15&&step>0){
-   if(!staging&&progress>N*.98){
-     log.push(sample());
-     if(demo){demoResult=elapsed}
-     else if(!best||elapsed<best.time){
-       best={time:elapsed,frames:log};
-       try{localStorage.setItem(recordKey(),JSON.stringify(best))}catch{}
-       note('Лучший круг  ·  '+clockText(elapsed))
-     }else note('Круг '+lap+'  ·  '+clockText(elapsed));
-     lap++;
-   }else if(!staging)return;
-   staging=false;elapsed=0;progress=n;log=[sample()]
- }
+// Проекция на соседний отрезок устраняет скачки дельты между узлами сплайна.
+function distanceIndex(){
+ const i=car.i,p=pts[i],dx=car.x-p.x,dz=car.z-p.z;
+ const sign=dx*Math.sin(heading[i])-dz*Math.cos(heading[i])<0?-1:1;
+ const q=pts[wrap(i+sign)],x=q.x-p.x,z=q.z-p.z;
+ return i+sign*clamp((dx*x+dz*z)/(x*x+z*z),0,1)
 }
-// Продольное усилие и ограниченное поперечное сцепление в системе координат карта.
-function integrate(dt){
- const c=car, o=c.i, wetGrip=wet?.67:1, v=Math.hypot(c.vx,c.vz);
- simTime+=dt;c.cool=Math.max(0,c.cool-dt);c.wall=Math.max(0,c.wall-dt);
- const demand=inputs.r-inputs.l, oldSteer=c.steer;
- c.steer=damp(c.steer,demand,demand?6.9:10.8,dt);
- c.throttle=damp(c.throttle,inputs.brake?0:inputs.gas,10,dt);
- const snap=Math.abs(c.steer-oldSteer)/dt;
- const overKerb=!c.pit&&kerb[o]!==0&&kerb[o]*c.offset>half[o]-.88;
- c.rumble=damp(c.rumble,overKerb?Math.min(v*.13,1):0,23,dt);
- if(wet&&!c.cool&&v>4.6&&overKerb&&!c.previousKerb){
-   c.spin=kerb[o]*(5.7+Math.min(2.6,v*.24));c.cool=1.65;c.slide=1;
+function finishLap(time){
+ sectors.push(time-lastGate);
+ previousSectors=sectors.slice();
+ const gap=best?time-best.time:null,record=!best||gap<0;
+ if(demo)demoResult=time;
+ else{
+  ideal=sectors.map((t,i)=>Math.min(t,ideal[i]??Infinity));
+  if(record){
+   const f=sample();f[0]=time;log.push(f);
+   best={time,frames:log,trace,sectors:previousSectors}
+  }
+  best.ideal=ideal;
+  try{localStorage.setItem(recordKey(),JSON.stringify(best))}catch{}
+  note((record?'Лучший круг':'Круг '+lap)+'  ·  '+clockText(time)+(gap==null?'':'  ('+(gap>0?'+':'')+gap.toFixed(3)+')'))
  }
- c.previousKerb=overKerb;
- const turnAngle=c.steer*(.46/(1+.002*v*v)), target=Math.tan(turnAngle)*v/1.04;
- const grip=19.4*wetGrip*(overKerb&&wet?.56:1);
- const overload=clamp((Math.abs(target)*v/grip-.8)*.9,0,1);
- let slide=overload*(wet?.85:.57);
- if(wet&&snap>4.5&&v>6&&Math.abs(c.steer)>Math.abs(oldSteer))slide=1;
- if(Math.abs(c.spin)>.5)slide=1;
- c.slide=damp(c.slide,slide,slide>c.slide?14:3.4,dt);
- const maxYaw=Math.min(3.2,(grip+1.6)/Math.max(v,1));
- const wish=clamp(target,-maxYaw,maxYaw)*(1+c.slide*(wet?.48:.12));
- c.yaw=damp(c.yaw,wish,13-5*c.slide,dt);
- c.h=angle(c.h+(c.yaw+c.spin)*dt);c.spin*=Math.exp(-1.68*dt);
- c.lean=damp(c.lean,clamp(c.yaw*v/15,-1,1),6,dt);
- const sx=Math.sin(c.h),cz=Math.cos(c.h);
- let fwd=c.vx*sx-c.vz*cz,side=c.vx*cz+c.vz*sx;
- const pedal=inputs.brake;
- const drive=c.throttle*clamp(1060-1.86*v*v,0,1060)*(wet?.9:1)*(overKerb&&wet?.25:1);
- const resistance=44+v*v*.46+Math.abs(side)*28+Math.abs(c.yaw)*24;
- // При торможении задано полное замедление. Тогда S = v² / (2a).
- const braking=(13.6*pedal+.35*(1-pedal))/(wet?1.4:1);
- let speed=pedal?Math.max(0,v-braking*dt):Math.max(0,v-dt*resistance/mass);
- const ratio=v>0?speed/v:0;
- fwd=fwd*ratio+(pedal?0:drive*dt/mass);
- side*=ratio;
- const lateral=grip*(1-.38*c.slide)*(1-.18*pedal)*dt;
- side-=clamp(side*(1-Math.exp(-dt*(18-12*c.slide))),-lateral,lateral);
- const prevX=c.vx,prevZ=c.vz;
- c.vx=fwd*sx+side*cz;c.vz=-fwd*cz+side*sx;
- if(pedal&&v>0){
-   const correction=.5*braking*Math.min(dt,v/braking)**2/v;
-   c.x+=sx*fwd*dt+cz*side*dt+prevX*correction;
-   c.z+=-cz*fwd*dt+sx*side*dt+prevZ*correction;
- }else{c.x+=c.vx*dt;c.z+=c.vz*dt}
- let min=Infinity;
- for(let j=-6;j<=6;j++){
-   const k=wrap(o+j),p=pts[k],d=(c.x-p.x)**2+(c.z-p.z)**2;
-   if(d<min){min=d;c.i=k}
+ lap++
+}
+function timing(old,dt){
+ if(car.pit){car.lastS=distanceIndex();if(!staging||log.length){resetSplits();staging=true;elapsed=progress=0;log=[]}return}
+ const s=distanceIndex(),prev=car.lastS??old;
+ car.lastS=s;
+ const step=mod(s-prev+N/2,N)-N/2;
+ if(staging){
+   if(!(step>0&&s>=0&&s<5&&(prev<0||prev>N-5)))return;
+   resetSplits();staging=false;elapsed=dt*s/step;progress=s;log=[sample()];log[0][0]=0;
+ }else{
+   const from=progress,t0=elapsed;
+   elapsed+=dt;progress+=step;
+   const crossing=j=>t0+dt*clamp((j-from)/step,0,1);
+   if(step>0){
+     for(let j=trace.length;j<=Math.min(progress,N)*samplesPerStep;j++)trace.push(+crossing(j/samplesPerStep).toFixed(6));
+     if(sectors.length<2&&progress>=splits[sectors.length]){
+       const t=crossing(splits[sectors.length]);
+       sectors.push(t-lastGate);lastGate=t;
+       note('S'+sectors.length+'  ·  '+sectors[sectors.length-1].toFixed(3)+' с')
+     }
+     if(progress>=N&&sectors.length===2){
+       const end=crossing(N);finishLap(end);
+       resetSplits();elapsed-=end;progress-=N;log=[sample()];log[0][0]=0;
+     }
+   }
+   if(!log.length||elapsed-log[log.length-1][0]>=.0499)log.push(sample())
  }
- const i=c.i, p=pts[i],a=heading[i],rx=Math.cos(a),rz=Math.sin(a);
+ if(best&&progress>=0){
+   const u=progress*samplesPerStep,i=Math.min(N*samplesPerStep-1,Math.floor(u)),r=best.trace;
+   liveGap=elapsed-(r[i]+(r[i+1]-r[i])*(u-i))
+ }else liveGap=null;
+}
+// GX270. Паспортные точки 19,1 Н·м при 2500 и 6,3 кВт при 3600 об/мин.
+// Передаточное число, настройка сцепления и шины — параметры симулятора.
+const gx={reduction:3.23,radius:.139,idle:1400,limit:3600,efficiency:.94};
+function shaftTorque(rpm){
+ const f=(rpm-2500)/1100;
+ return Math.max(0,19.1-(f>0?2.39:2.05)*f*f);
+}
+function wallContact(c,dt){
+ const i=c.i,p=pts[i],a=heading[i],rx=Math.cos(a),rz=Math.sin(a);
  c.offset=(c.x-p.x)*rx+(c.z-p.z)*rz;
- const j=station(i), clearance=.715+.21*Math.abs(Math.sin(c.h-a));
+ const j=station(i),ang=c.h-a,sa=Math.sin(ang),ca=Math.cos(ang);
+ // Прямоугольник со скруглёнными углами. Контакт смещён от центра масс.
+ const clearance=.49+.46*Math.abs(sa)+.204*Math.abs(ca);
  let left=-half[i]+clearance,right=outer[i]-clearance;
  const divider=j>=splitStart-1&&j<=splitEnd+1;
  if(divider){
@@ -370,16 +415,92 @@ function integrate(dt){
    else right=half[i]-clearance
  }
  c.pit=divider?left>0:(j>pitStart&&j<pitEnd&&c.offset>half[i]+.62);
- if(c.offset>right||c.offset<left){
-   const sign=c.offset>right?1:-1,bound=sign>0?right:left,dep=c.offset-bound;
-   c.x-=rx*dep;c.z-=rz*dep;c.offset=bound;
-   const hit=Math.max(0,sign*(c.vx*rx+c.vz*rz));
-   if(hit>1.3&&!c.wall){c.wall=.24;c.rumble=1}
-   const friction=Math.exp(-.09*hit-.45*dt);
-   c.vx=(c.vx-sign*rx*hit*1.14)*friction;
-   c.vz=(c.vz-sign*rz*hit*1.14)*friction;
-   if(c.cool<.6&&Math.abs(c.spin)<1.6&&Math.sin(c.h-a)*sign>0)c.h+=angle(a-c.h)*(1-Math.exp(-6*dt));
+ if(c.offset<=right&&c.offset>=left)return;
+ const sign=c.offset>right?1:-1,bound=sign>0?right:left,dep=c.offset-bound;
+ c.x-=rx*dep;c.z-=rz*dep;c.offset=bound;
+ const arm=.46*ca*clamp(sa*8,-1,1)-.204*sa*clamp(ca*7,-1,1);
+ const omega=c.yaw+c.spin;
+ const hit=Math.max(0,sign*(c.vx*rx+c.vz*rz)+arm*omega);
+ const tangent=c.vx*rz-c.vz*rx;
+ const invI=1/.39;
+ const restitution=.12+.31*clamp((hit-1)/7,0,1);
+ const impulse=hit*(1+restitution)/(1+arm*arm*invI);
+ const friction=clamp(tangent-omega*sign*clearance,-.3*impulse-dt*1.1,.3*impulse+dt*1.1);
+ c.vx-=sign*rx*impulse+rz*friction;
+ c.vz-=sign*rz*impulse-rx*friction;
+ const moment=(-arm*impulse+sign*clearance*friction)*invI;
+ c.spin=clamp(c.spin+moment,-6.8,6.8);
+ c.scrape=Math.max(c.scrape,Math.min(1,Math.abs(tangent)*.072));
+ if(hit>1.3&&!c.wall){
+   c.wall=.22;c.rumble=Math.min(1.3,hit*.115);c.hitSide=sign;c.hitId++;c.impact=hit;
+   if(hit>6)c.vy=Math.max(c.vy,Math.min(1.34,.14*(hit-6)))
  }
+}
+function integrate(dt){
+ const c=car,o=c.i,v=Math.hypot(c.vx,c.vz);
+ simTime+=dt;c.wall=Math.max(0,c.wall-dt);c.rumble*=Math.exp(-dt*7);c.scrape*=Math.exp(-dt*14);
+ c.vy-=9.81*dt;c.lift+=c.vy*dt;
+ if(c.lift<=0){c.lift=0;c.vy=c.vy<-.95?-c.vy*.22:0}
+ const steer0=c.steer,brake=clamp(inputs.brake,0,1);
+ c.steer=damp(c.steer,inputs.r-inputs.l,inputs.l||inputs.r?8.6:12,dt);
+ c.throttle=damp(c.throttle,brake?0:inputs.gas,brake?30:11,dt);
+ const sx=Math.sin(c.h),cz=Math.cos(c.h);
+ const u=c.vx*sx-c.vz*cz,w=c.vx*cz+c.vz*sx;
+ const axleRPM=Math.max(0,u)*gx.reduction/gx.radius*30/Math.PI;
+ const clutch=clamp((c.rpm-1490)/520,0,1);
+ const rpmTarget=Math.max(gx.idle+Math.sqrt(c.throttle)*790,axleRPM)+c.wheelspin*530;
+ c.rpm=damp(c.rpm,Math.min(rpmTarget,3700),rpmTarget>c.rpm?16:9,dt);
+ const governor=clamp((3660-c.rpm)/140,0,1);
+ const power=shaftTorque(c.rpm)*gx.reduction/gx.radius*gx.efficiency*governor*clutch;
+ const load=c.throttle*power/mass;
+ const contact=c.lift>.012?.1:1;
+ const grip=(wet?14:21.4)*contact;
+ const transfer=clamp(c.decel*.011,-.055,.15);
+ const front=.435+transfer,rear=1-front;
+ const torqueDemand=brake*(wet?10.4/1.4:10.4)*Math.sqrt(175/mass);
+ const wheelLock=clamp((torqueDemand/(grip*rear+.01)-.93)*1.6,0,1);
+ const drive=Math.min(load,grip*rear);
+ const brakeUse=clamp(torqueDemand/(grip*rear+.01),0,1),driveUse=drive/(grip*rear+.01);
+ const maxRear=grip*rear*Math.sqrt(Math.max(.09,1-.69*brakeUse**2-driveUse**2));
+ const delta=c.steer*.52/(1+.0028*v*v);
+ const omega=c.yaw+c.spin;
+ const frontSlip=delta*clamp(u/2,-1,1)-Math.atan2(w+.59*omega,Math.max(3,Math.abs(u)));
+ const rearSlip=-Math.atan2(w-.45*omega,Math.max(3,Math.abs(u)));
+ const snap=clamp((Math.abs(c.steer)-Math.abs(steer0))/dt/7,0,1)*clamp((v-6)/5,0,1);
+ const sliding=clamp((Math.abs(rearSlip)-.115)*3+wheelLock*.45+snap*(wet?1.15:.22),0,1);
+ c.slide=damp(c.slide,sliding,sliding>c.slide?14:4,dt);
+ const frontForce=grip*front*Math.tanh(frontSlip*10)*(1-.18*clamp((Math.abs(frontSlip)-.22)*3,0,1));
+ const rearForce=maxRear*Math.tanh(rearSlip*12)*(1-c.slide*(wet?.33:.215));
+ c.wheelspin=damp(c.wheelspin,clamp((driveUse+Math.abs(rearForce)/(maxRear+.001)-1)*2,0,1)*c.throttle,9,dt);
+ c.lock=wheelLock;
+ const spinSlip=clamp((Math.abs(c.spin)-1.4)*.35,0,1);
+ const yawAccel=(.59*frontForce-.45*rearForce)/.315*(1-.82*spinSlip);
+ c.yaw=clamp(c.yaw+dt*(yawAccel-c.yaw*(.95+.75*brake)),-4.8,4.8);
+ c.spin*=Math.exp(-dt*(2.35-.61*spinSlip));
+ if(v<2)c.yaw*=Math.exp(-(2-v)*dt*6);
+ c.h=angle(c.h+(c.yaw+c.spin)*dt);
+ c.lean=damp(c.lean,clamp((frontForce+rearForce)/15,-1,1),7,dt);
+ const drag=(38+.41*v*v+Math.abs(c.yaw)*24)/mass+.36*(1-c.throttle)*clamp((v-3)/4,0,1);
+ const stop=(torqueDemand*contact+drag*(1-brake))*dt;
+ const scale=v?Math.max(0,1-stop/v):0;
+ const fx=brake?0:drive;
+ c.decel=damp(c.decel,stop/dt-fx,10,dt);
+ const side=w*scale+clamp((frontForce+rearForce)*dt,-Math.abs(w)-v*.12,Math.abs(w)+v*.12);
+ const fwd=u*scale+fx*dt;
+ const prevX=c.vx,prevZ=c.vz;
+ c.vx=fwd*sx+side*cz;c.vz=-fwd*cz+side*sx;
+ // Без тяги боковые силы не могут разогнать карт.
+ const vmax=v*scale+fx*dt,after=Math.hypot(c.vx,c.vz);
+ if(after>vmax){c.vx*=vmax/after;c.vz*=vmax/after}
+ if(v<.06&&fx===0&&brake===0)c.vx=c.vz=0;
+ const move=brake&&stop>v&&stop>0?dt*v/stop:dt;
+ c.x+=(prevX+c.vx)*.5*move;c.z+=(prevZ+c.vz)*.5*move;
+ let min=Infinity;
+ for(let j=-6;j<=6;j++){
+   const k=wrap(o+j),p=pts[k],d=(c.x-p.x)**2+(c.z-p.z)**2;
+   if(d<min){min=d;c.i=k}
+ }
+ wallContact(c,dt);
  c.speed=Math.hypot(c.vx,c.vz);
  timing(o,dt);
 }
@@ -517,7 +638,7 @@ const plastic=Lambert({map:tex(256,512,(g,w,h)=>{
   g.fillStyle='#676d74';g.fillRect(x-4,v,8,2)
  }
 })});
-const kRed=0xe93225,kWhite=0xf5f2e6;
+
 const rubberPos=[],seen=new Set();
 for(const side of [-1,1]){
  const edge=(i,d=0,y=0)=>at(i,side*((side>0?outer[i]:half[i])+d),y);
@@ -526,12 +647,6 @@ for(const side of [-1,1]){
  strip(world,Lambert({color:0x36393d}),i=>edge(i,0,.323),i=>edge(i,.031,.323));
  const ao=flat({transparent:true,opacity:.44,map:tex(128,8,(g,w,h)=>{let f=g.createLinearGradient(0,0,w,0);f.addColorStop(0,'#0000');f.addColorStop(1,'#000');g.fillStyle=f;g.fillRect(0,0,w,h)}),depthWrite:false});
  strip(marks,ao,i=>edge(i,-.34,.009),i=>edge(i,0,.009));
- for(let i=0;i<N;i++){
-   if(kerb[i]===side){
-     const x=edge(i,-.196),z=edge(wrap(i+1),-.196),c=x.clone().lerp(z,.5);
-     paint.add(c.x,.019,c.z,.39,.046,x.distanceTo(z)+.048,(i>>1)%2?kRed:kWhite,-heading[i],0,side*.084)
-   }
- }
  // Две продольные линии стопок. Соседние ветви делят один барьер.
  for(let row=0;row<2;row++){
   let last=null;
@@ -678,6 +793,13 @@ function shadowRect(x,z,w,h,yaw,opacity=.22){
 shadowRect(startLine.x+3.45,startLine.z-1.86,7.23,.84,gateYaw,.28);
 for(let s of [-1,1]){let [x,z]=gatePoint(2.85*s);shadowRect(x+1.64,z-.9,3.9,.26,.49)}
 const boards=new Map();
+splits.forEach((i,j)=>{
+ const m=at(i,0,.006),rot=-heading[i];
+ paint.add(m.x,m.y,m.z,half[i]*2-.4,.005,.075,0xb7eede,rot);
+ const p=at(i,-half[i]-.33,.83);
+ plane(world,sign('S'+(j+2),'#116d69','#edfffc','900',256,148),.76,.44,p.x,p.y,p.z,rot-.38);
+ box(p.x,.39,p.z,.05,.79,.05,iron)
+});
 for(let j=0;j<26;j++){
  const i=turns[j],sg=-Math.sign(curvature[i]),a=-heading[i];
  const p=at(i,sg*(half[i]+.36),.79);
@@ -1353,21 +1475,24 @@ const shadowTex=tex(256,256,(g,w,h)=>{
  }
 });
 const kartShadow=plane(kart,flat({map:shadowTex,transparent:true,opacity:.91,depthWrite:false}),2.04,2.68,.04,.029,-.12);kartShadow.rotation.x=-TA/2;
-let lastDisplay='';
-function dashboard(kph){
- const key=kph+'-'+nextTurn()+'-'+wet+'-'+lap;
+let lastDisplay='',lastPaint=-1;
+function dashboard(kph,gap,tint,sector){
+ if(simTime>=lastPaint&&simTime-lastPaint<.04&&lastDisplay)return;
+ lastPaint=simTime;
+ const lit=Math.round(clamp((car.rpm-1300)/2300,0,1)*18);
+ const key=[kph,gap,tint,sector,lit].join('/');
  if(key===lastDisplay)return;lastDisplay=key;
  const g=display;
- g.fillStyle='#100e15';g.fillRect(0,0,512,256);
+ g.fillStyle='#0c0912';g.fillRect(0,0,512,256);
  for(let j=0;j<18;j++){
-  g.fillStyle=j<=kph*.245?(j<11?'#a35cf8':j<14?'#ffcd24':'#ff4527'):'#26343c';g.fillRect(16+j*27,12,22,18)
+  g.fillStyle=j<lit?(j<11?'#b660ff':j<14?'#ffcd24':'#ff4527'):'#332a41';g.fillRect(16+j*27,12,22,18)
  }
- g.fillStyle='#f0f8ff';g.textAlign='center';g.font='italic 900 142px Arial';g.fillText(kph,142,171);
- g.fillStyle='#b9cccb';g.font='bold 34px Arial';g.fillText('КМ/Ч',144,223);
- g.fillStyle='#37424a';g.fillRect(265,53,4,172);
- g.fillStyle='#d1a3ff';g.font='bold 40px Arial';g.fillText('Т'+nextTurn(),388,103);
- g.fillStyle='#ffffff';g.font='bold 36px Arial';g.fillText(wet?'МОКРО':'СУХО',388,171);
- g.fillStyle='#f24426';g.fillRect(313,202,148,8);displayTex.needsUpdate=true
+ g.textAlign='center';g.fillStyle='#f0f8ff';g.font='italic 900 110px Arial';g.fillText(kph,112,160,197);
+ g.fillStyle='#c2b9cb';g.font='bold 34px Arial';g.fillText('КМ/Ч',111,217);
+ g.fillStyle='#43384d';g.fillRect(218,56,4,162);
+ g.fillStyle='#dab1ff';g.font='bold 41px Arial';g.fillText('S'+sector+'   Δ',361,96);
+ g.fillStyle=tint;g.font='900 72px Arial';g.fillText(gap,364,182,268);
+ g.fillRect(246,208,238,7);displayTex.needsUpdate=true
 }
 // Собираем однотипные детали в общие буферы с цветами вершин.
 const paintTypes=[0,1,2,3].map(key=>{const m=finish(0xffffff,key);m.vertexColors=true;return m});
@@ -1437,10 +1562,10 @@ for(const [name,arr,size] of [['position',hintPos,3],['color',hintCol,3],['uv',h
 mesh(guide,hintGeo,lineMat).frustumCulled=false;
 function updateGuide(){
  guide.visible=help&&!car.pit&&pageName!=='home';if(!guide.visible)return;
- const speeds=suggested[+wet],a=wet?8:11.2;
+ const speeds=suggested[+wet],a=(wet?7.1:9.94)*Math.sqrt(175/mass);
  for(let j=0;j<hintCount;j++){
   const i=wrap(car.i-8+j),p=racing[i],t=heading[i],distance=(j-8)*ds;
-  const estimated=car.speed**2+Math.max(distance,0)*(wet?9.6:10.8);
+  const estimated=car.speed**2+Math.max(distance,0)*2*shaftTorque(car.rpm)*gx.reduction*gx.efficiency/(gx.radius*mass);
   const decel=speeds[i]>speeds[wrap(i+1)]+.03;
   const brake=decel&&estimated>(speeds[i]-.7)**2||(car.speed**2-2*a*Math.max(0,distance)>speeds[i]**2&&distance<7);
   const c=brake?[1,.012,.002]:[.09,1,.042];
@@ -1458,6 +1583,7 @@ const mini=$('map').getContext('2d'),mapBase=makeCanvas(350,650),mx=p=>p.x*3.94+
  g.beginPath();for(const p of pts)g.lineTo(mx(p),mz(p));g.closePath();
  g.strokeStyle='#101922ca';g.lineWidth=20;g.stroke();g.lineWidth=10;g.strokeStyle='#ffffffed';g.stroke();
  g.strokeStyle='#ae73f4';g.lineWidth=6;g.beginPath();for(const p of pitTrace)g.lineTo(mx(p),mz(p));g.stroke();
+ for(const j of splits){let p=pts[j];g.save();g.translate(mx(p),mz(p));g.rotate(heading[j]);g.fillStyle='#0e1531';g.fillRect(-18,-8,36,16);g.fillStyle='#64ffdb';g.fillRect(-16,-5,32,10);g.restore()}
  const p=pts[0];g.fillStyle='white';g.fillRect(mx(p)-16,mz(p)-5,32,12);
  g.fillStyle='#12191e';for(let j=0;j<4;j++)g.fillRect(mx(p)-16+j*8,mz(p)-5+j%2*6,8,6)
 }
@@ -1503,15 +1629,18 @@ function resize(){
 }
 function pose(dt){
  const c=car,rumble=c.rumble*.014*Math.sin(simTime*117)+.00085*Math.sin(simTime*59)*Math.min(c.speed,1);
- kart.position.set(c.x,0,c.z);kart.rotation.y=-c.h;body.position.y=rumble;
+ const jolt=c.rumble*Math.sin(simTime*58),pitch=.0022*c.decel+jolt*.042;
+ kart.position.set(c.x,0,c.z);kart.rotation.y=-c.h;
+ body.position.y=c.lift+Math.max(0,rumble);
+ body.rotation.x=-pitch;body.rotation.z=.026*c.lean+.064*jolt*c.hitSide;
  steering.rotation.z=-c.steer*1.12;helmet.rotation.z=-c.lean*.18;driver.visible=chase||pageName==='home';
  driveArms(armParts,steering);
  helmet.rotation.y=-.19*c.steer-.06*c.lean;
- helmet.rotation.x=-.055-.066*inputs.brake;
+ helmet.rotation.x=-.055-.066*inputs.brake-.11*jolt;
  stopLight.color.setHex(inputs.brake>.03?0xff293c:0x871327);
  for(const {front,spinner,holder,R,s} of wheelParts){
    if(front)holder.rotation.y=-c.steer*.42*(1+.09*c.steer*s)/(1+.002*c.speed*c.speed);
-   spinner.rotation.x-=dt*(c.speed+(front?0:c.slide*c.throttle*3))/R
+   spinner.rotation.x-=dt*(c.speed*(front?1:1-.77*c.lock)+(front?0:c.wheelspin*2.7))/R
  }
  const drift=angle(Math.atan2(c.vx,-c.vz)-c.h)*clamp(c.speed*.24,0,1);
  if(resetView)lookH=c.h;
@@ -1531,14 +1660,14 @@ function pose(dt){
    }
  }else if(chase){
    const length=3.12+.043*c.speed;
-   const dest=new V(c.x-Math.sin(lookH)*length,1.79+.019*c.speed+rumble,c.z+Math.cos(lookH)*length);
+   const dest=new V(c.x-Math.sin(lookH)*length,1.79+.019*c.speed+rumble+.35*c.lift+.05*jolt,c.z+Math.cos(lookH)*length);
    if(resetView||dest.distanceTo(cam.position)>5)cam.position.copy(dest);
    else cam.position.lerp(dest,1-Math.exp(-dt*12.7));
    cam.lookAt(c.x+Math.sin(c.h)*1.53,.68,c.z-Math.cos(c.h)*1.53);
-   cam.rotateZ(.019*c.lean)
+   cam.rotateZ(.019*c.lean+.025*jolt*c.hitSide)
  }else{
-   cam.position.set(c.x-Math.sin(c.h)*.31+.028*c.lean*Math.cos(c.h),.891+rumble,c.z+Math.cos(c.h)*.31+.028*c.lean*Math.sin(c.h));
-   cam.rotation.set(-.187+rumble*.43-inputs.brake*Math.min(c.speed*.002,.019),-c.h-.047*c.lean,-.047*c.lean+rumble*.14,'YXZ')
+   cam.position.set(c.x-Math.sin(c.h)*.31+.028*c.lean*Math.cos(c.h),.891+rumble+c.lift+.026*jolt,c.z+Math.cos(c.h)*.31+.028*c.lean*Math.sin(c.h));
+   cam.rotation.set(-.187+rumble*.43-jolt*.038-inputs.brake*Math.min(c.speed*.002,.019),-c.h-.047*c.lean,-.047*c.lean+rumble*.14+.035*jolt*c.hitSide,'YXZ')
  }
  const direction=cam.getWorldDirection(new V());direction.y=0;direction.normalize();
  if(resetView||lastTire.distanceToSquared(cam.position)>1.96||lastDirection.dot(direction)<.974){
@@ -1575,16 +1704,56 @@ function note(msg){
 const rev=Array.from({length:14},()=>$('rev').appendChild(document.createElement('i')));
 const put=(id,t)=>{if($(id).textContent!==String(t))$(id).textContent=t};
 function hud(){
- const kph=Math.round(car.speed*3.6);put('speed',kph);dashboard(kph);put('timer',clockText(elapsed));put('best',best?clockText(best.time):'--:--.---');
- put('lap',car.pit?'ПИТЛЕЙН':demo?'ПРОСМОТР':'КРУГ '+pad(lap));rev.forEach((v,j)=>v.classList.toggle('lit',j<=kph*.196));
+ const kph=Math.round(car.speed*3.6);put('speed',kph);telemetry();put('timer',clockText(elapsed));put('best',best?clockText(best.time):'--:--.---');
+ put('lap',car.pit?'ПИТЛЕЙН':demo?'ПРОСМОТР':'КРУГ '+pad(lap));rev.forEach((v,j)=>v.classList.toggle('lit',j<14*clamp((car.rpm-1300)/2300,0,1)));
  tvHud()
 }
+function gapText(g){
+ if(g==null)return '--.---';
+ const ms=Math.round(Math.abs(g)*1000);
+ return (ms?(g<0?'−':'+'):'')+(ms/1000).toFixed(3)
+}
+function sectorTime(sec){return sec==null?'--.---':sec.toFixed(3)}
+function telemetry(){
+ const gap=liveGap;
+ const color=gap==null||Math.abs(gap)<.0005?'#edeaf6':gap<0?'#62f7ae':'#ff7169';
+ const cur=sectors.length;
+ put('liveDelta',gapText(gap));$('liveDelta').style.color=color;
+ const bar=$('gapFill');bar.style.background=color;
+ bar.style.transform='scaleX('+clamp((gap||0)/1.5,-1,1)+')';
+ for(let i=0;i<3;i++){
+   const id='sector'+i,done=sectors[i]!=null,active=cur===i&&!staging;
+   const val=done?sectors[i]:active?elapsed-lastGate:previousSectors[i];
+   put(id,sectorTime(val));
+   $(id).parentNode.className=active?'current':done?(ideal[i]==null||val<=ideal[i]?'fast':'done'):'';
+ }
+ dashboard(Math.round(car.speed*3.6),gapText(gap),color,cur+1)
+}
+function timingSummary(){
+ const sum=ideal.length===3?clockText(ideal.reduce((a,b)=>a+b,0)):'—';
+ put('idealLap',sum);
+ for(let i=0;i<3;i++){
+   put('pb'+i,sectorTime(ideal[i]));put('last'+i,sectorTime(previousSectors[i]))
+ }
+ put('summaryMode',(wet?'Мокро':'Сухо')+' · '+driverKg+' кг')
+}
+function driverChange(direction){
+ driverKg=45+mod(driverKg-45+direction*5,80);
+ try{localStorage.setItem('kerby-driver-kg',String(driverKg))}catch{}
+ if(demo)demo=false;
+ restart();loadBest();timingSummary();dirty=true
+}
+try{
+ const kg=Number(localStorage.getItem('kerby-driver-kg'));
+ if(kg>=45&&kg<=120&&kg%5===0)driverKg=kg
+}catch{}
 function autopilot(){
- const c=car,goal=at(c.i+Math.round((4+c.speed*.64)*1.16)),ang=angle(Math.atan2(goal.x-c.x,c.z-goal.z)-c.h);
- const steer=clamp(ang*1.35-c.yaw*.2,-1,1);
- inputs.l=steer<-.08?1:0;inputs.r=steer>.08?1:0;
- const cap=Math.min(suggested[+wet][wrap(c.i+4)]*.98,19.5);
- inputs.gas=+(cap>c.speed);inputs.brake=+(cap<c.speed-.4)
+ const c=car,goal=at(c.i+Math.round(4+c.speed*1.1));
+ const ang=angle(Math.atan2(goal.x-c.x,c.z-goal.z)-c.h);
+ const steer=clamp(ang*(wet?4.2:5.3)-c.yaw*.28,-1,1);
+ inputs.l=Math.max(0,-steer);inputs.r=Math.max(0,steer);
+ const cap=suggested[+wet][wrap(c.i+(wet?6:7))]*(wet?1:1.015);
+ inputs.gas=clamp((cap-c.speed)*3+.4,0,1);inputs.brake=clamp((c.speed-cap)*1.3,0,.9)
 }
 function weather(value){
  if(wet===value)return;
@@ -1609,6 +1778,7 @@ function choose(index){
  ctx.lineJoin='round';ctx.lineWidth=20;ctx.strokeStyle='#647486';ctx.stroke();ctx.lineWidth=8;ctx.strokeStyle='#d5dfe6';ctx.stroke();
  ctx.beginPath();for(let j=-22;j<=5;j++)ctx.lineTo(...project(pts[wrap(i+j)]));ctx.lineWidth=15;ctx.strokeStyle='#b982ff';ctx.stroke();
  ctx.beginPath();for(const pitPoint of pitTrace)ctx.lineTo(...project(pitPoint));ctx.lineWidth=10;ctx.strokeStyle='#b784ff';ctx.stroke();
+ for(const j of splits){const [x,y]=project(pts[j]);ctx.save();ctx.translate(x,y);ctx.rotate(heading[j]);ctx.fillStyle='#58ecdb';ctx.fillRect(-21,-4,42,8);ctx.restore()}
  ctx.fillStyle='#ff6553';const [x,y]=project(pts[0]);ctx.fillRect(x-23,y-5,46,10);
  ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 30px Arial';
  for(let j=0;j<26;j++){
@@ -1634,6 +1804,86 @@ $('practiceGo').onclick=()=>{
  note('Поворот '+(chosen+1)+'  ·  Отсчёт со старта')
 };
 
+// Четыре такта. В записи длиной 1 с при 2400 об/мин — 20 рабочих ходов.
+let audio=null,motor=null,soundOn=true,heardHit=0;
+try{soundOn=localStorage.getItem('kerby-gx-sound')!=='off'}catch{}
+function engineLayer(rate,kind){
+ const data=new Float32Array(rate);
+ let seed=427215;
+ const noise=()=>{seed=Math.imul(seed,1664525)+1013904223|0;return seed/2147483648};
+ const ring=(t,hz,decay)=>t>=0?Math.sin(2*Math.PI*hz*t)*Math.exp(-t*decay):0;
+ for(let j=0;j<20;j++){
+  const start=Math.round((j+(.004*noise()))*rate/20),strength=1+noise()*.065;
+  for(let k=0;k<rate*.135;k++){
+   const t=k/rate,i=(start+k+rate)%rate;
+   // Выхлоп, впуск и короткие механические щелчки с разной огибающей.
+   if(kind===0)data[i]+=strength*(.68*ring(t,87,52)+.34*ring(t,168,87)+.19*ring(t,303,116)+.075*noise()*Math.exp(-125*t)+.18*ring(t-.024,133,117));
+   else data[i]+=strength*(.37*ring(t,214,78)+.32*ring(t,385,132)+.19*ring(t-.011,830,460)+.23*ring(t-.029,535,212)+.36*noise()*Math.exp(-t*135))
+  }
+ }
+ return data
+}
+function makeMotor(ctx){
+ const master=ctx.createGain(),comp=ctx.createDynamicsCompressor();master.gain.value=0;
+ master.connect(comp);comp.connect(ctx.destination);
+ const rate=ctx.sampleRate;
+ function voice(data,type,hz,q=1){
+  const src=ctx.createBufferSource(),gain=ctx.createGain(),filter=ctx.createBiquadFilter();
+  const b=ctx.createBuffer(1,data.length,rate);b.copyToChannel(data,0);
+  src.buffer=b;src.loop=true;filter.type=type;filter.frequency.value=hz;filter.Q.value=q;
+  gain.gain.value=0;src.connect(filter).connect(gain).connect(master);src.start();
+  return {src,gain:gain.gain,cut:filter.frequency}
+ }
+ const exhaust=voice(engineLayer(rate,0),'lowpass',700,.55);
+ const valves=voice(engineLayer(rate,1),'lowpass',1600);
+ const noise=Float32Array.from({length:rate},()=>Math.random()*2-1);
+ const tires=voice(noise,'bandpass',1170,9),rub=voice(noise,'bandpass',370,.8),road=voice(noise,'highpass',2200);
+ const impact=ctx.createBuffer(1,Math.floor(rate*.31),rate),a=impact.getChannelData(0);
+ for(let i=0;i<a.length;i++){
+  const t=i/rate;
+  a[i]=(.62*Math.sin(6.283*(107-94*t)*t)+.37*Math.sin(6.283*226*t))*Math.exp(-22*t)+noise[i]*(.85*Math.exp(-t*90)+.17*Math.exp(-t*14))
+ }
+ return {master:master.gain,exhaust,valves,tires,rub,road,hit(energy){
+   const src=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=clamp(energy*.105,.12,1.1);
+   src.buffer=impact;src.playbackRate.value=1.18-.024*Math.min(energy,15);
+   src.connect(g).connect(master);src.start()
+ }}
+}
+function sound(){
+ if(!motor||audio.state==='closed')return;
+ const t=audio.currentTime,c=car,q=motor;
+ const set=(p,v,d=.037)=>p.setTargetAtTime(v,t,d);
+ set(q.master,!soundOn||paused||document.hidden?0:.59,.019);
+ if(paused||!soundOn)return;
+ const rpm=c.rpm+Math.sin(simTime*18)*17+Math.sin(simTime*6)*13;
+ const load=c.throttle*(rpm>3570?.78+.22*Math.sin(86*simTime):1);
+ set(q.exhaust.src.playbackRate,rpm/2400);
+ set(q.valves.src.playbackRate,rpm/2400);
+ set(q.exhaust.gain,.23+load*.34);
+ set(q.exhaust.cut,380+rpm*.1+load*840);
+ set(q.valves.gain,.075+.19*load+.06*rpm/3600);
+ set(q.valves.cut,1320+1800*load);
+ const slip=clamp(c.slide*.89+c.lock*.62+c.wheelspin*.4-.18,0,1)*clamp(c.speed/7,0,1);
+ set(q.tires.gain,slip*(wet?.12:.29));set(q.tires.cut,880+c.speed*27+90*Math.sin(simTime*39));
+ set(q.rub.gain,c.scrape*.45,.015);set(q.road.gain,c.speed*(wet?.0028:.0012));
+ if(heardHit!==c.hitId){heardHit=c.hitId;if(c.hitId&&c.wall>0)q.hit(c.impact)}
+}
+function resumeAudio(){
+ if(!soundOn||!(window.AudioContext||window.webkitAudioContext))return;
+ try{
+  if(!audio){
+   audio=new (window.AudioContext||window.webkitAudioContext)();
+   motor=makeMotor(audio);sound()
+  }
+  if(audio.state!=='running')audio.resume().catch(()=>{})
+ }catch{soundOn=false}
+}
+function switchSound(){
+ soundOn=!soundOn;resumeAudio();sound();
+ try{localStorage.setItem('kerby-gx-sound',soundOn?'on':'off')}catch{}
+}
+for(const ev of ['pointerdown','keydown','touchend'])window.addEventListener(ev,resumeAudio,{passive:true});
+document.addEventListener('visibilitychange',sound);
 // Ввод. Стандартная раскладка Gamepad API, непрерывные оси и одиночные нажатия кнопок.
 let pageName='home',returnPage='home',dirty=true,demo=false,demoResult=0,quality=0,deadZone=.13;
 let padOnline=false,padBlocked=typeof navigator.getGamepads!=='function',padActive=false,isSony=false;
@@ -1840,6 +2090,7 @@ function menuForPage(){
  if(pageName==='controls')return [
   item('wheel','Мёртвая зона',amount=>{deadZone=mod(Math.round(deadZone*100)-3+(amount<0?-5:5),35)/100+.03;saveOptions();listMenu(selection)},Math.round(deadZone*100)+'%'),
   item('image','Графика',amount=>{quality=mod(quality+(amount<0?-1:1),3);resize();saveOptions();dirty=true;listMenu(selection)},['Стандарт','Лёгкая','Высокая'][quality]),
+  item('wheel','Вес · новый заезд',amount=>{driverChange(amount<0?-1:1);$('exitDemo').hidden=true;listMenu(selection)},driverKg+' кг'),
   item('sound','Звук',toggleSound,soundOn?'Вкл.':'Выкл.'),
   ...(canFull()?[item('tvFull',isFull()?'Выйти из полного экрана':'На весь экран',fullScreen)]:[]),
   item('back','Назад',back)
@@ -1877,6 +2128,7 @@ function navigate(dir){
 }
 function confirmSelection(){menuItems[selection]?.action(1)}
 function switchPage(next,index=0){
+ if(next==='pause')timingSummary();
  pageName=next;paused=next!=='race';release();accumulator=0;last=performance.now();
  document.body.dataset.page=next;
  $('menu').hidden=next!=='home'&&next!=='pause';
@@ -1886,7 +2138,7 @@ function switchPage(next,index=0){
  resetView=true;dirty=true;listMenu(index);refreshHints();sound()
 }
 function exercise(on){
- demo=on;demoResult=0;restart();$('exitDemo').hidden=!on;switchPage('race')
+ resumeAudio();demo=on;demoResult=0;restart();$('exitDemo').hidden=!on;switchPage('race')
 }
 function home(){
  demo=false;demoResult=0;restart();$('exitDemo').hidden=true;switchPage('home')
@@ -1975,26 +2227,10 @@ for(const ev of ['fullscreenchange','webkitfullscreenchange'])document.addEventL
  $('tvFull').setAttribute('aria-label',isFull()?'В окно':'На весь экран');
  resize();dirty=true
 });
-let audio=null,soundOn=false,osc,volume;
-function sound(){
- if(!audio||audio.state==='closed')return;
- const t=audio.currentTime;
- osc.frequency.setTargetAtTime(45+car.speed*6+car.throttle*25+car.rumble*10,t,.05);
- volume.gain.setTargetAtTime(paused||!soundOn?0:.018+car.throttle*.03+car.speed*.00075,t,.05)
-}
 function toggleSound(){
- try{
-  if(!audio){
-   audio=new (window.AudioContext||window.webkitAudioContext)();osc=audio.createOscillator();volume=audio.createGain();
-   const filter=audio.createBiquadFilter();filter.frequency.value=670;
-   osc.type='sawtooth';volume.gain.value=0;osc.connect(filter).connect(volume).connect(audio.destination);osc.start()
-  }
-  audio.resume().catch(()=>{});soundOn=!soundOn;sound();
-  if(pageName==='controls')listMenu(selection);else toast(soundOn?'Звук включён':'Звук выключен')
- }catch{toast('Звук недоступен')}
+ switchSound();
+ if(pageName==='controls')listMenu(selection);else toast(soundOn?'Звук включён':'Звук выключен')
 }
-function resumeAudio(){if(soundOn&&audio?.state==='suspended')audio.resume().catch(()=>{})}
-window.addEventListener('keydown',resumeAudio);window.addEventListener('pointerdown',resumeAudio);
 function switchCamera(){
  chase=!chase;resetView=dirty=true;saveOptions();note(chase?'Камера сзади':'Вид из шлема')
 }
@@ -2008,7 +2244,7 @@ function toggleGhost(){
 }
 function changeWeather(){
  weather(!wet);
- if(pageName==='home'||pageName==='pause'){listMenu(selection);if(pageName==='pause')toast(wet?'Мокро · тормозите раньше':'Сухой асфальт')}
+ if(pageName==='home'||pageName==='pause'){listMenu(selection);if(pageName==='pause')timingSummary();if(pageName==='pause')toast(wet?'Мокро · тормозите раньше':'Сухой асфальт')}
 }
 $('mapbox').onclick=openMap;$('closePractice').onclick=back;
 $('pause').onclick=()=>pause(true);$('exitDemo').onclick=()=>exercise(false);
@@ -2027,7 +2263,7 @@ function frame(now){
  const dt=clamp((now-last)/1000,0,.12);last=now;
  pollGamepad(now);refreshInput();
  if(!paused&&focused){
-  if(car.speed>.001||inputs.gas||inputs.brake||inputs.l||inputs.r||Math.abs(car.steer)>.001||Math.abs(car.spin)>.001||demo||car.throttle>.001||car.wall>0||!staging||wet||dirty){
+  if(car.speed>.001||inputs.gas||inputs.brake||inputs.l||inputs.r||Math.abs(car.steer)>.001||Math.abs(car.spin)>.001||demo||car.throttle>.001||car.wall>0||car.rumble>.001||car.lift>0||car.rpm>1401||!staging||wet||dirty){
    accumulator+=dt;
    while(accumulator>=1/120){
     if(demo)autopilot();
