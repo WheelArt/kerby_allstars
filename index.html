@@ -1778,14 +1778,26 @@ function tireLayer(rate,front){
 }
 function tireSound(q,c,set){
  const front=c.tireFront,rear=c.tireRear;
- const speed=clamp(c.speed/18,0,1),both=1/(1+.38*Math.min(front,rear));
- const level=(wet?.48:1)*both,pitch=wet?.91:1;
+ const speed=clamp(c.speed/18,0,1),slip=Math.max(front,rear);
+ // На воде слышен широкий шорох брызг. Оба тональных слоя выключены.
+ if(wet){
+  set(q.frontTire.gain,0,.008);
+  set(q.rearTire.gain,0,.008);
+  set(q.tires.q,.68,.02);
+  set(q.tires.cut,510+speed*740+slip*205,.08);
+  set(q.tires.src.playbackRate,.78+.43*speed+.09*slip,.12);
+  set(q.tires.gain,slip*(.09+.13*speed),.065);
+  return
+ }
+ const level=1/(1+.38*Math.min(front,rear));
  // Тон нарастает с нагрузкой, при блокировке задняя ось звучит ниже.
- set(q.frontTire.src.playbackRate,pitch*(.85+.16*speed+.19*front),.042);
- set(q.rearTire.src.playbackRate,pitch*(.87+.21*speed+.16*rear-.18*c.lock),.046);
+ set(q.frontTire.src.playbackRate,.85+.16*speed+.19*front,.042);
+ set(q.rearTire.src.playbackRate,.87+.21*speed+.16*rear-.18*c.lock,.046);
  set(q.frontTire.gain,front*level*.155,front>.01?.026:.072);
  set(q.rearTire.gain,rear*level*.205,rear>.01?.022:.081);
- set(q.tires.gain,Math.max(front,rear)*(wet?.28:.49),.038);
+ set(q.tires.q,5,.02);
+ set(q.tires.src.playbackRate,1,.04);
+ set(q.tires.gain,slip*.49,.038);
  set(q.tires.cut,730+speed*420+front*415+rear*125,.045)
 }
 function makeMotor(ctx){
@@ -1797,7 +1809,7 @@ function makeMotor(ctx){
   const b=ctx.createBuffer(1,data.length,rate);b.copyToChannel(data,0);
   src.buffer=b;src.loop=true;filter.type=type;filter.frequency.value=hz;filter.Q.value=q;
   gain.gain.value=0;src.connect(filter).connect(gain).connect(master);src.start();
-  return {src,gain:gain.gain,cut:filter.frequency}
+  return {src,gain:gain.gain,cut:filter.frequency,q:filter.Q}
  }
  const exhaust=voice(engineLayer(rate,0),'lowpass',700,.55);
  const valves=voice(engineLayer(rate,1),'lowpass',1600);
@@ -1859,7 +1871,7 @@ function installTheme(atTitle,shortcut){
  const Ctx=window.AudioContext||window.webkitAudioContext;
  if(!Ctx||!btn)return;
  let enabled=soundOn,track=null,decoding=false,voice=null,offset=0,started=0;
- let failed=false,previous='',blurred=false;
+ let failed=false,previous='',blurred=false,context=null;
  try{const mode=localStorage.getItem('kerby-theme');if(mode)enabled=mode==='on'}catch{}
  const playing=()=>!!voice&&audio?.state==='running';
  function show(){
@@ -1895,47 +1907,50 @@ function installTheme(atTitle,shortcut){
    if(title)show();
    return
   }
-  if(audio?.state==='running'){
+  if(track&&!voice&&audio?.state==='running')play();
+  show()
+ }
+ // Разрешение на звук и декодирование могут завершиться в любом порядке.
+ function unlock(){
+  if(!enabled||failed||!atTitle()||document.hidden||blurred){sync();return}
+  try{
+   if(!audio)audio=new Ctx();
+   if(context!==audio){
+    context=audio;
+    context.addEventListener('statechange',sync)
+   }
+   // Если браузер ждёт жеста, не блокируем загрузку и повторяем при вводе.
+   if(audio.state!=='running')audio.resume().then(sync).catch(()=>{});
    if(!track&&!decoding){
     decoding=true;
     const raw=atob($('themeData').textContent.trim()),bytes=new Uint8Array(raw.length);
     for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
     audio.decodeAudioData(bytes.buffer,b=>{track=b;sync()},()=>{failed=true;sync()})
    }
-   if(track&&!voice)play()
-  }
-  show()
- }
- function unlock(gesture){
-  if(!enabled||failed||!atTitle())return;
-  try{
-   if(!audio)audio=new Ctx();
-   if(gesture&&audio.state!=='running')audio.resume().then(sync).catch(()=>{});
-   sync()
-  }catch{failed=true;sync()}
+  }catch{failed=true}
+  sync()
  }
  function toggle(){
   if(!atTitle())return;
   enabled=!playing();
   try{localStorage.setItem('kerby-theme',enabled?'on':'off')}catch{}
-  if(enabled)unlock(true);else sync();
+  if(enabled)unlock();else sync();
  }
  titleTrack={sync,toggle,playing};
  btn.onclick=toggle;
- for(const ev of ['pointerdown','touchend','keydown'])window.addEventListener(ev,e=>{
-  if(!atTitle()||btn.contains(e.target)||e.code==='KeyN'||e.repeat)return;
-  if(e.code==='Enter'||e.code==='Space'||e.code==='ArrowUp'&& !shortcut())return;
-  unlock(true)
+ for(const ev of ['pointerdown','pointerup','touchend','click','keydown'])window.addEventListener(ev,e=>{
+  if(!atTitle()||!enabled||playing()||btn.contains(e.target)||e.code==='KeyN'||e.repeat)return;
+  unlock()
  },{passive:true});
  window.addEventListener('keydown',e=>{
   if(e.code==='KeyN'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&atTitle()){e.preventDefault();toggle()}
  });
  window.addEventListener('blur',()=>{blurred=true;sync()});
- window.addEventListener('focus',()=>{blurred=false;sync()});
- document.addEventListener('visibilitychange',sync);
- window.addEventListener('pagehide',stop);
- window.addEventListener('pageshow',sync);
- unlock(false);sync()
+ window.addEventListener('focus',()=>{blurred=false;unlock()});
+ document.addEventListener('visibilitychange',unlock);
+ window.addEventListener('pagehide',()=>{blurred=true;sync()});
+ window.addEventListener('pageshow',e=>{if(e.persisted){blurred=false;unlock()}});
+ unlock()
 }
 
 
