@@ -349,6 +349,7 @@ let wet=false, chase=false, help=true,showGhost=true, paused=false,elapsed=0,lap
 const damp=(a,b,f,dt)=>a+(b-a)*(1-Math.exp(-dt*f));
 function locate(index){
  const p=pts[index];
+ car.tireFront=car.tireRear=0;
  Object.assign(car,{x:p.x,z:p.z,i:index,h:heading[index],vx:0,vz:0,speed:0,yaw:0,steer:0,spin:0,slide:0,rumble:0,cool:0,wall:0,lean:0,throttle:0,rpm:1400,decel:0,wheelspin:0,lock:0,lift:0,vy:0,hitSide:0,impact:0,hitId:0,scrape:0,offset:0,pit:false,lastS:index});
 }
 function restart(){
@@ -503,6 +504,15 @@ function integrate(dt){
  const rearForce=maxRear*Math.tanh(rearSlip*12)*(1-c.slide*(wet?.33:.215));
  c.wheelspin=damp(c.wheelspin,clamp((driveUse+Math.abs(rearForce)/(maxRear+.001)-1)*2,0,1)*c.throttle,9,dt);
  c.lock=wheelLock;
+ // Нагрузка шин для звука. Эти сигналы не участвуют в расчёте ускорения.
+ const rolling=c.lift>.006?0:smooth01((v-1.6)/4.5);
+ const frontUse=Math.abs(frontForce)/(grip*front);
+ const rearUse=Math.abs(rearForce)/(grip*rear);
+ const frontScrub=smooth01((frontUse-.49)/.49)*.63+.37*smooth01((Math.abs(frontSlip)-.12)/.19);
+ const rearScrub=smooth01((rearUse-.5)/.43)*.53+.47*smooth01((Math.abs(rearSlip)-.09)/.21);
+ const brakingScrub=.36*smooth01((brakeUse-.82)/.18)+wheelLock*1.6;
+ c.tireFront=rolling*frontScrub;
+ c.tireRear=rolling*Math.min(1,Math.max(rearScrub,brakingScrub,c.wheelspin*1.6)+.19*c.slide);
  const spinSlip=clamp((Math.abs(c.spin)-1.4)*.35,0,1);
  const yawAccel=(.59*frontForce-.45*rearForce)/.315*(1-.82*spinSlip);
  c.yaw=clamp(c.yaw+dt*(yawAccel-c.yaw*(.95+.75*brake)),-4.8,4.8);
@@ -1735,6 +1745,32 @@ function engineLayer(rate,kind){
  }
  return data
 }
+// Трение резины. Две близкие частоты с непостоянным тоном и прерывистым захватом.
+// Целое число периодов за секунду позволяет замкнуть звук без щелчка.
+function tireLayer(rate,front){
+ const samples=new Float32Array(rate),hz=front?1081:787;
+ const sin=Math.sin;
+ for(let i=0;i<rate;i++){
+  const t=2*Math.PI*i/rate;
+  const slip=sin((front?13:9)*t+.8*sin(5*t))+.48*sin(37*t)+.21*sin(83*t);
+  const phase=hz*t+2.6*sin(7*t)+.95*sin(23*t)+.51*slip+.09*sin(193*t);
+  const tone=sin(phase)+.44*sin(phase*2+.6*slip)+.38*sin(phase+43*t+2.4*sin(11*t));
+  samples[i]=(.42+.13*slip+.055*sin(69*t))*tone;
+ }
+ return samples
+}
+function tireSound(q,c,set){
+ const front=c.tireFront,rear=c.tireRear;
+ const speed=clamp(c.speed/18,0,1),both=1/(1+.38*Math.min(front,rear));
+ const level=(wet?.48:1)*both,pitch=wet?.91:1;
+ // Тон нарастает с нагрузкой, при блокировке задняя ось звучит ниже.
+ set(q.frontTire.src.playbackRate,pitch*(.85+.16*speed+.19*front),.042);
+ set(q.rearTire.src.playbackRate,pitch*(.87+.21*speed+.16*rear-.18*c.lock),.046);
+ set(q.frontTire.gain,front*level*.155,front>.01?.026:.072);
+ set(q.rearTire.gain,rear*level*.205,rear>.01?.022:.081);
+ set(q.tires.gain,Math.max(front,rear)*(wet?.28:.49),.038);
+ set(q.tires.cut,730+speed*420+front*415+rear*125,.045)
+}
 function makeMotor(ctx){
  const master=ctx.createGain(),comp=ctx.createDynamicsCompressor();master.gain.value=0;
  master.connect(comp);comp.connect(ctx.destination);
@@ -1749,13 +1785,15 @@ function makeMotor(ctx){
  const exhaust=voice(engineLayer(rate,0),'lowpass',700,.55);
  const valves=voice(engineLayer(rate,1),'lowpass',1600);
  const noise=Float32Array.from({length:rate},()=>Math.random()*2-1);
- const tires=voice(noise,'bandpass',1170,9),rub=voice(noise,'bandpass',370,.8),road=voice(noise,'highpass',2200);
+ const frontTire=voice(tireLayer(rate,true),'lowpass',3100,.66);
+ const rearTire=voice(tireLayer(rate,false),'lowpass',2400,.68);
+ const tires=voice(noise,'bandpass',1170,5),rub=voice(noise,'bandpass',370,.8),road=voice(noise,'highpass',2200);
  const impact=ctx.createBuffer(1,Math.floor(rate*.31),rate),a=impact.getChannelData(0);
  for(let i=0;i<a.length;i++){
   const t=i/rate;
   a[i]=(.62*Math.sin(6.283*(107-94*t)*t)+.37*Math.sin(6.283*226*t))*Math.exp(-22*t)+noise[i]*(.85*Math.exp(-t*90)+.17*Math.exp(-t*14))
  }
- return {master:master.gain,exhaust,valves,tires,rub,road,hit(energy){
+ return {master:master.gain,exhaust,valves,frontTire,rearTire,tires,rub,road,hit(energy){
    const src=ctx.createBufferSource(),g=ctx.createGain();g.gain.value=clamp(energy*.105,.12,1.1);
    src.buffer=impact;src.playbackRate.value=1.18-.024*Math.min(energy,15);
    src.connect(g).connect(master);src.start()
@@ -1775,8 +1813,7 @@ function sound(){
  set(q.exhaust.cut,380+rpm*.1+load*840);
  set(q.valves.gain,.075+.19*load+.06*rpm/3600);
  set(q.valves.cut,1320+1800*load);
- const slip=clamp(c.slide*.89+c.lock*.62+c.wheelspin*.4-.18,0,1)*clamp(c.speed/7,0,1);
- set(q.tires.gain,slip*(wet?.12:.29));set(q.tires.cut,880+c.speed*27+90*Math.sin(simTime*39));
+ tireSound(q,c,set);
  set(q.rub.gain,c.scrape*.45,.015);set(q.road.gain,c.speed*(wet?.0028:.0012));
  if(heardHit!==c.hitId){heardHit=c.hitId;if(c.hitId&&c.wall>0)q.hit(c.impact)}
 }
