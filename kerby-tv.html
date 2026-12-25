@@ -189,7 +189,7 @@ body[data-page=pause] #summary{display:block}
 <canvas id="kerbyHUD" width="492" height="142" aria-label="KERBY"></canvas><div class="div"></div>
 <div class="stat"><span><svg viewBox="0 0 24 24"><path d="M4 22V3h16v13H4"/><path fill="currentColor" stroke="none" d="M4 3h5v4H4zm10 0h6v4h-6zM9 7h5v5H9zm-5 5h5v4H4zm10 0h6v4h-6z"/></svg><span id="lap">КРУГ 01</span></span><b id="timer">00:00.000</b></div>
 <div class="div"></div>
-<div class="stat"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v5q0 7-6 7T6 8ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 15v6m-5 0h10"/></svg>ЛУЧШИЙ</span><b id="best">--:--.---</b></div>
+<div class="stat"><span><svg viewBox="0 0 24 24"><path d="M6 3h12v5q0 7-6 7T6 8ZM6 5H2q0 7 6 7m10-7h4q0 7-6 7M12 15v6m-5 0h10"/></svg><span id="bestLabel">ЛУЧШИЙ</span></span><b id="best">--:--.---</b></div>
 </div>
 <div id="meter"><div class="row"><b id="speed">0</b><small>КМ/Ч</small></div><div id="rev"></div></div>
 <div id="deltaBox" aria-label="Дельта к лучшему кругу"><span>Δ</span><strong id="liveDelta">--.---</strong><i><b id="gapFill"></b></i></div>
@@ -428,13 +428,6 @@ const racing=pts.map((p,i)=>{
  let total=0;for(let j=-6;j<=6;j++)total+=route[wrap(i+j)]/13;
  return at(i,total,.023)
 });
-function limits(wet){
- const v=curvature.map((k,i)=>Math.min(20,Math.sqrt((wet?9.55:15.35)/Math.max(.01,Math.abs(k)))*1.12));
- for(let j=N*2-1;j>=0;j--){const i=wrap(j);v[i]=Math.min(v[i],Math.sqrt(v[wrap(i+1)]**2+2*ds*(wet?8:11.2)))}
- return v
-}
-const suggested=[limits(false),limits(true)];
-
 // Ответвление справа от стартовой прямой. Нулевая отметка проходит у модуля 03.
 const pitStart=-64,pitEnd=31,splitStart=-40,splitEnd=6;
 const station=i=>i>N/2?i-N:i;
@@ -450,25 +443,25 @@ const pitTrace=Array.from({length:pitEnd-pitStart+1},(_,n)=>pitCenter(wrap(pitSt
 
 // physics
 const start=wrap(-31), car={}, inputs={gas:0,brake:0,l:0,r:0};
-let driverKg=75,mass=175;
+let driverKg=75,mass=228;
 let wet=false, chase=false, help=false,showGhost=true, paused=false,elapsed=0,lap=1,staging=true,progress=0,log=[],best=null,simTime=0;
 const damp=(a,b,f,dt)=>a+(b-a)*(1-Math.exp(-dt*f));
 function locate(index){
  const p=pts[index];
  car.tireFront=car.tireRear=0;
- Object.assign(car,{x:p.x,z:p.z,i:index,h:heading[index],vx:0,vz:0,speed:0,yaw:0,steer:0,spin:0,slide:0,rumble:0,cool:0,wall:0,lean:0,throttle:0,rpm:1400,decel:0,wheelspin:0,lock:0,lift:0,vy:0,hitSide:0,impact:0,hitId:0,scrape:0,offset:0,pit:false,lastS:index});
+ Object.assign(car,{x:p.x,z:p.z,i:index,h:heading[index],vx:0,vz:0,speed:0,yaw:0,steer:0,spin:0,slide:0,rumble:0,cool:0,wall:0,lean:0,throttle:0,rpm:1400,decel:0,wheelspin:0,lock:0,lift:0,vy:0,hitSide:0,backHold:0,impact:0,hitId:0,scrape:0,offset:0,pit:false,lastS:index});
 }
 function restart(){
- mass=100+(demo?75:driverKg);resetSplits();locate(start);elapsed=0;lap=1;staging=true;progress=0;log=[];resetView=true
+ lastFinish=null;mass=gx.kartKg+(demo?75:driverKg);resetSplits();locate(start);elapsed=0;lap=1;staging=true;progress=0;log=[];resetView=true
 }
-const recordKey=()=> 'minsk760-gx270-v1-'+(wet?'wet':'dry')+'-'+driverKg;
+const recordKey=()=> 'minsk760-gx270-v2-'+(wet?'wet':'dry')+'-'+driverKg;
 const samplesPerStep=4;
-let sectors=[],previousSectors=[],ideal=[],trace=[],lastGate=0,liveGap=null;
+let lastFinish=null,sectors=[],previousSectors=[],ideal=[],trace=[],lastGate=0,liveGap=null;
 function resetSplits(){
  sectors=[];trace=[0];lastGate=0;liveGap=null
 }
 function loadBest(){
- best=null;ideal=[];previousSectors=[];resetSplits();
+ lastFinish=null;best=null;ideal=[];previousSectors=[];resetSplits();
  try{
    const b=JSON.parse(localStorage.getItem(recordKey()));
    if(b?.time>1&&b.frames?.length>20&&b.trace?.length===N*samplesPerStep+1&&b.sectors?.length===3){
@@ -497,7 +490,7 @@ function finishLap(time){
   }
   best.ideal=ideal;
   try{localStorage.setItem(recordKey(),JSON.stringify(best))}catch{}
-  note((record?'Лучший круг':'Круг '+lap)+'  ·  '+clockText(time)+(gap==null?'':'  ('+(gap>0?'+':'')+gap.toFixed(3)+')'))
+  lastFinish={time,record,until:simTime+2.35}
  }
  lap++
 }
@@ -518,7 +511,6 @@ function timing(old,dt){
      if(sectors.length<2&&progress>=splits[sectors.length]){
        const t=crossing(splits[sectors.length]);
        sectors.push(t-lastGate);lastGate=t;
-       note('S'+sectors.length+'  ·  '+sectors[sectors.length-1].toFixed(3)+' с')
      }
      if(progress>=N&&sectors.length===2){
        const end=crossing(N);finishLap(end);
@@ -532,123 +524,214 @@ function timing(old,dt){
    liveGap=elapsed-(r[i]+(r[i+1]-r[i])*(u-i))
  }else liveGap=null;
 }
-// GX270. Паспортные точки 19,1 Н·м при 2500 и 6,3 кВт при 3600 об/мин.
-// Передаточное число, настройка сцепления и шины — параметры симулятора.
-const gx={reduction:3.23,radius:.139,idle:1400,limit:3600,efficiency:.94};
-function shaftTorque(rpm){
- const f=(rpm-2500)/1100;
- return Math.max(0,19.1-(f>0?2.39:2.05)*f*f);
-}
-function wallContact(c,dt){
- const i=c.i,p=pts[i],a=heading[i],rx=Math.cos(a),rz=Math.sin(a);
- c.offset=(c.x-p.x)*rx+(c.z-p.z)*rz;
- const j=station(i),ang=c.h-a,sa=Math.sin(ang),ca=Math.cos(ang);
- // Прямоугольник со скруглёнными углами. Контакт смещён от центра масс.
- const clearance=.49+.46*Math.abs(sa)+.204*Math.abs(ca);
- let left=-half[i]+clearance,right=outer[i]-clearance;
- const divider=j>=splitStart-1&&j<=splitEnd+1;
- if(divider){
-   if(c.pit||c.offset>half[i]+.62)left=half[i]+1.235+clearance;
-   else right=half[i]-clearance
+// Один и тот же расчёт для мобильного, ТВ и /play. Единицы СИ, шаг 1/120 с.
+function createKartDynamics(){
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n)), smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+ const lag=(x,y,k,dt)=>x+(y-x)*-Math.expm1(-k*dt);
+ const angle=a=>Math.atan2(Math.sin(a),Math.cos(a));
+ const gx={driver:27,driven:68,gearbox:1,radius:.139,idle:1400,limit:3600,efficiency:.92,kartKg:153,
+  get reduction(){return this.gearbox*this.driven/this.driver}};
+ const cfg={dry:15.2,wet:10.1,brake:6.55,rolling:.014,air:.38,inertia:.385};
+ const wb=1.04,frontArm=.59,rearArm=wb-frontArm;
+ function torque(rpm){
+  const u=(rpm-2500)/1100;
+  return Math.max(0,19.1-(u>0?2.39:2.05)*u*u)
  }
- c.pit=divider?left>0:(j>pitStart&&j<pitEnd&&c.offset>half[i]+.62);
- if(c.offset<=right&&c.offset>=left)return;
- const sign=c.offset>right?1:-1,bound=sign>0?right:left,dep=c.offset-bound;
- c.x-=rx*dep;c.z-=rz*dep;c.offset=bound;
- const arm=.46*ca*clamp(sa*8,-1,1)-.204*sa*clamp(ca*7,-1,1);
- const omega=c.yaw+c.spin;
- const hit=Math.max(0,sign*(c.vx*rx+c.vz*rz)+arm*omega);
- const tangent=c.vx*rz-c.vz*rx;
- const invI=1/.39;
- const restitution=.12+.31*clamp((hit-1)/7,0,1);
- const impulse=hit*(1+restitution)/(1+arm*arm*invI);
- const friction=clamp(tangent-omega*sign*clearance,-.3*impulse-dt*1.1,.3*impulse+dt*1.1);
- c.vx-=sign*rx*impulse+rz*friction;
- c.vz-=sign*rz*impulse-rx*friction;
- const moment=(-arm*impulse+sign*clearance*friction)*invI;
- c.spin=clamp(c.spin+moment,-6.8,6.8);
- c.scrape=Math.max(c.scrape,Math.min(1,Math.abs(tangent)*.072));
- if(hit>1.3&&!c.wall){
-   c.wall=.22;c.rumble=Math.min(1.3,hit*.115);c.hitSide=sign;c.hitId++;c.impact=hit;
-   if(hit>6)c.vy=Math.max(c.vy,Math.min(1.34,.14*(hit-6)))
+ const braking=(wet,mass)=>cfg.brake*(wet?1/1.4:1)*Math.pow((gx.kartKg+75)/mass,.23);
+ const steerAngle=(steer,v)=>steer*.54/(1+.0029*v*v);
+ const walls=new WeakMap();
+ function boundaries(track){
+  const {pts,heading,half,outer,pit,wrap,N}=track;
+  const edge=(i,k)=>({x:pts[i].x+Math.cos(heading[i])*k,z:pts[i].z+Math.sin(heading[i])*k});
+  const segment=(a,b,r=0)=>{
+   const dx=b.x-a.x,dz=b.z-a.z;
+   return {x:a.x,z:a.z,dx,dz,inv:1/Math.max(1e-8,dx*dx+dz*dz),r}
+  };
+  const sets=Array.from({length:N},()=>[]);
+  for(const side of [-1,1]){
+   const line=pts.map((p,i)=>edge(i,side*(side===(pit?.side??1)?outer[i]:half[i])));
+   for(let i=0;i<N;i++)sets[i].push(segment(line[i],line[wrap(i+1)]))
+  }
+  if(pit?.divider){
+   const spine=i=>edge(i,pit.side*(half[i]+.6175));
+   for(let j=pit.divider[0];j<pit.divider[1];j++){
+    const i=wrap(pit.entry+j);sets[i].push(segment(spine(i),spine(wrap(i+1)),.6175))
+   }
+  }
+  walls.set(track,sets);
+  return sets
  }
-}
-function integrate(dt){
- const c=car,o=c.i,v=Math.hypot(c.vx,c.vz);
- simTime+=dt;c.wall=Math.max(0,c.wall-dt);c.rumble*=Math.exp(-dt*7);c.scrape*=Math.exp(-dt*14);
- c.vy-=9.81*dt;c.lift+=c.vy*dt;
- if(c.lift<=0){c.lift=0;c.vy=c.vy<-.95?-c.vy*.22:0}
- const steer0=c.steer,brake=clamp(inputs.brake,0,1);
- c.steer=damp(c.steer,inputs.r-inputs.l,inputs.l||inputs.r?8.6:12,dt);
- c.throttle=damp(c.throttle,brake?0:inputs.gas,brake?30:11,dt);
- const sx=Math.sin(c.h),cz=Math.cos(c.h);
- const u=c.vx*sx-c.vz*cz,w=c.vx*cz+c.vz*sx;
- const axleRPM=Math.max(0,u)*gx.reduction/gx.radius*30/Math.PI;
- const clutch=clamp((c.rpm-1490)/520,0,1);
- const rpmTarget=Math.max(gx.idle+Math.sqrt(c.throttle)*790,axleRPM)+c.wheelspin*530;
- c.rpm=damp(c.rpm,Math.min(rpmTarget,3700),rpmTarget>c.rpm?16:9,dt);
- const governor=clamp((3660-c.rpm)/140,0,1);
- const power=shaftTorque(c.rpm)*gx.reduction/gx.radius*gx.efficiency*governor*clutch;
- const load=c.throttle*power/mass;
- const contact=c.lift>.012?.1:1;
- const grip=(wet?14:21.4)*contact;
- const transfer=clamp(c.decel*.011,-.055,.15);
- const front=.435+transfer,rear=1-front;
- const torqueDemand=brake*(wet?10.4/1.4:10.4)*Math.sqrt(175/mass);
- const wheelLock=clamp((torqueDemand/(grip*rear+.01)-.93)*1.6,0,1);
- const drive=Math.min(load,grip*rear);
- const brakeUse=clamp(torqueDemand/(grip*rear+.01),0,1),driveUse=drive/(grip*rear+.01);
- const maxRear=grip*rear*Math.sqrt(Math.max(.09,1-.69*brakeUse**2-driveUse**2));
- const delta=c.steer*.52/(1+.0028*v*v);
- const omega=c.yaw+c.spin;
- const frontSlip=delta*clamp(u/2,-1,1)-Math.atan2(w+.59*omega,Math.max(3,Math.abs(u)));
- const rearSlip=-Math.atan2(w-.45*omega,Math.max(3,Math.abs(u)));
- const snap=clamp((Math.abs(c.steer)-Math.abs(steer0))/dt/7,0,1)*clamp((v-6)/5,0,1);
- const sliding=clamp((Math.abs(rearSlip)-.115)*3+wheelLock*.45+snap*(wet?1.15:.22),0,1);
- c.slide=damp(c.slide,sliding,sliding>c.slide?14:4,dt);
- const frontForce=grip*front*Math.tanh(frontSlip*10)*(1-.18*clamp((Math.abs(frontSlip)-.22)*3,0,1));
- const rearForce=maxRear*Math.tanh(rearSlip*12)*(1-c.slide*(wet?.33:.215));
- c.wheelspin=damp(c.wheelspin,clamp((driveUse+Math.abs(rearForce)/(maxRear+.001)-1)*2,0,1)*c.throttle,9,dt);
- c.lock=wheelLock;
- // Нагрузка шин для звука. Эти сигналы не участвуют в расчёте ускорения.
- const rolling=c.lift>.006?0:smooth01((v-1.6)/4.5);
- const frontUse=Math.abs(frontForce)/(grip*front);
- const rearUse=Math.abs(rearForce)/(grip*rear);
- const frontScrub=smooth01((frontUse-.49)/.49)*.63+.37*smooth01((Math.abs(frontSlip)-.12)/.19);
- const rearScrub=smooth01((rearUse-.5)/.43)*.53+.47*smooth01((Math.abs(rearSlip)-.09)/.21);
- const brakingScrub=.36*smooth01((brakeUse-.82)/.18)+wheelLock*1.6;
- c.tireFront=rolling*frontScrub;
- c.tireRear=rolling*Math.min(1,Math.max(rearScrub,brakingScrub,c.wheelspin*1.6)+.19*c.slide);
- const spinSlip=clamp((Math.abs(c.spin)-1.4)*.35,0,1);
- const yawAccel=(.59*frontForce-.45*rearForce)/.315*(1-.82*spinSlip);
- c.yaw=clamp(c.yaw+dt*(yawAccel-c.yaw*(.95+.75*brake)),-4.8,4.8);
- c.spin*=Math.exp(-dt*(2.35-.61*spinSlip));
- if(v<2)c.yaw*=Math.exp(-(2-v)*dt*6);
- c.h=angle(c.h+(c.yaw+c.spin)*dt);
- c.lean=damp(c.lean,clamp((frontForce+rearForce)/15,-1,1),7,dt);
- const drag=(38+.41*v*v+Math.abs(c.yaw)*24)/mass+.36*(1-c.throttle)*clamp((v-3)/4,0,1);
- const stop=(torqueDemand*contact+drag*(1-brake))*dt;
- const scale=v?Math.max(0,1-stop/v):0;
- const fx=brake?0:drive;
- c.decel=damp(c.decel,stop/dt-fx,10,dt);
- const side=w*scale+clamp((frontForce+rearForce)*dt,-Math.abs(w)-v*.12,Math.abs(w)+v*.12);
- const fwd=u*scale+fx*dt;
- const prevX=c.vx,prevZ=c.vz;
- c.vx=fwd*sx+side*cz;c.vz=-fwd*cz+side*sx;
- // Без тяги боковые силы не могут разогнать карт.
- const vmax=v*scale+fx*dt,after=Math.hypot(c.vx,c.vz);
- if(after>vmax){c.vx*=vmax/after;c.vz*=vmax/after}
- if(v<.06&&fx===0&&brake===0)c.vx=c.vz=0;
- const move=brake&&stop>v&&stop>0?dt*v/stop:dt;
- c.x+=(prevX+c.vx)*.5*move;c.z+=(prevZ+c.vz)*.5*move;
- let min=Infinity;
- for(let j=-6;j<=6;j++){
-   const k=wrap(o+j),p=pts[k],d=(c.x-p.x)**2+(c.z-p.z)**2;
+ // Скруглённый бампер 1,865 x 1,35 м. Ищем контакты у углов и в середине граней.
+ const bumper=[[.54,.2825],[.54,-.2825],[-.54,.2825],[-.54,-.2825],[0,.2825],[0,-.2825],[.54,0],[-.54,0]];
+ function contact(c,track,dt){
+  const {pts,heading,wrap}=track,idx=c.i,p=pts[idx],a=heading[idx];
+  c.offset=(c.x-p.x)*Math.cos(a)+(c.z-p.z)*Math.sin(a);
+  c.pit=!!track.pit&&track.pitAt(idx)>=0&&c.offset*track.pit.side>track.half[idx]+.6175;
+  if(Math.abs(c.offset)<track.half[idx]-1.32&&!c.pit)return;
+  const sets=walls.get(track)||boundaries(track),si=Math.sin(c.h),co=Math.cos(c.h);
+  for(let pass=0;pass<3;pass++){
+   let depth=0,nx=0,nz=0,lever=0;
+   for(const [fwd,side] of bumper){
+    const x=fwd*si+side*co,z=-fwd*co+side*si,px=c.x+x,pz=c.z+z;
+    for(let k=-10;k<=10;k++){
+     const set=sets[wrap(idx+k)];
+     for(let j=0;j<set.length;j++){
+      const seg=set[j],ux=px-seg.x,uz=pz-seg.z;
+      const t=clamp((ux*seg.dx+uz*seg.dz)*seg.inv,0,1);
+      const dx=ux-seg.dx*t,dz=uz-seg.dz*t,r=.3925+seg.r,dsq=dx*dx+dz*dz;
+      if(dsq>=r*r||dsq<1e-12)continue;
+      const d=Math.sqrt(dsq);
+      if(r-d<=depth)continue;
+      depth=r-d;nx=dx/d;nz=dz/d;
+      // Распределение импульса между двумя крайними точками плоской грани.
+      const nf=nx*si-nz*co,ns=nx*co+nz*si;
+      lever=fwd*ns*smooth(Math.abs(nf)/.18)-side*nf*smooth(Math.abs(ns)/.25)
+     }
+    }
+   }
+   if(!depth)break;
+   c.x+=nx*(depth+.0004);c.z+=nz*(depth+.0004);
+   const vn=c.vx*nx+c.vz*nz,vt=c.vz*nx-c.vx*nz,omega=c.yaw+c.spin;
+   const hit=Math.max(0,-vn-omega*lever),hard=smooth((hit-.55)/7);
+   if(hit<1e-5)continue;
+   const inertia=cfg.inertia;
+   const impulse=hit*(1.04+.43*hard)/(1+lever*lever/inertia);
+   const scrapeSpeed=vt-.67*omega;
+   const bound=impulse*(.075+.27*hard+.20*smooth(c.scrape));
+   const rub=clamp(-scrapeSpeed*.42,-bound,bound);
+   const energy=c.vx*c.vx+c.vz*c.vz+inertia*omega*omega;
+   c.vx+=nx*impulse-nz*rub;c.vz+=nz*impulse+nx*rub;
+   const angular=clamp((lever*impulse-.16*rub)/inertia,-6,6);
+   c.spin=clamp(c.spin+angular,-6,6);
+   // Ограничиваем суммарную энергию удара, включая вращение кузова.
+   const after=c.vx*c.vx+c.vz*c.vz+inertia*(c.yaw+c.spin)**2;
+   if(after>energy){
+    const scale=Math.sqrt(energy/after);
+    c.vx*=scale;c.vz*=scale;c.spin*=scale;c.yaw*=scale
+   }
+   c.scrape=Math.max(c.scrape,Math.min(1,Math.abs(vt)/12));
+   if(hit>1.3&&!c.wall){
+    c.wall=.22;c.rumble=Math.min(1.35,hit*.132);c.hitSide=nx*Math.cos(a)+nz*Math.sin(a)<0?1:-1;
+    c.hitId++;c.impact=hit;
+    if(hit>5.5)c.vy=Math.max(c.vy,Math.min(1.32,.16*(hit-5.5)))
+   }
+   c.cool=.5
+  }
+  c.offset=(c.x-p.x)*Math.cos(a)+(c.z-p.z)*Math.sin(a)
+ }
+ function step(c,input,{wet,mass},track,dt){
+  const old=c.i,v=Math.hypot(c.vx,c.vz);
+  c.wall=Math.max(0,c.wall-dt);c.cool=Math.max(0,c.cool-dt);c.rumble*=Math.exp(-dt*8);c.scrape*=Math.exp(-dt*9);
+  c.vy-=9.81*dt;c.lift+=c.vy*dt;
+  if(c.lift<=0){c.lift=0;c.vy=c.vy<-.95?-c.vy*.2:0}
+  const brake=clamp(input.brake,0,1),target=clamp(input.r-input.l,-1,1);
+  const oldSteer=c.steer;
+  const response=target*c.steer<0?15:Math.abs(target)<Math.abs(c.steer)?13:10-3*smooth((v-4)/11);
+  c.steer=lag(c.steer,target,response,dt);
+  c.throttle=lag(c.throttle,brake>.02?0:clamp(input.gas,0,1),brake?32:10,dt);
+  const sx=Math.sin(c.h),cz=Math.cos(c.h);
+  const u=c.vx*sx-c.vz*cz,w=c.vx*cz+c.vz*sx,omega=c.yaw+c.spin;
+  // Центробежное сцепление. При размыкании обороты мотора не следуют за осью.
+  const rpmAxle=Math.max(0,u)*gx.reduction/gx.radius*30/Math.PI;
+  const free=gx.idle+720*Math.sqrt(c.throttle);
+  const rpmTarget=Math.max(free,rpmAxle*(1-c.lock*.18))+c.wheelspin*420;
+  c.rpm=lag(c.rpm,Math.min(rpmTarget,gx.limit+85),rpmTarget>c.rpm?16:10,dt);
+  const governor=1-smooth((c.rpm-gx.limit+90)/140);
+  const clutch=smooth((c.rpm-1500)/550);
+  const drive=c.throttle*torque(c.rpm)*clutch*gx.reduction*gx.efficiency*governor/(gx.radius*mass);
+  const contactScale=1-.96*smooth((c.lift-.002)/.016);
+  const grip=(wet?cfg.wet:cfg.dry)*contactScale;
+  const front=rearArm/wb+clamp(c.decel*.016,-.05,.14),rear=1-front;
+  const limitF=grip*front,limitR=grip*rear;
+  const demand=braking(wet,mass)*brake;
+  const lock=smooth((demand/limitR-.82)/.33)*smooth(v/3);
+  const brakeUse=Math.min(demand,limitR);
+  const tx=clamp(drive-brakeUse*Math.sign(u),-limitR,limitR);
+  const brakeFraction=Math.min(1,brakeUse/limitR);
+  const rearReserve=Math.sqrt(Math.max(.04,1-(tx/limitR)**2));
+  const delta=steerAngle(c.steer,v),sinD=Math.sin(delta),cosD=Math.cos(delta);
+  const frontSpeed=w+frontArm*omega,rearSpeed=w-rearArm*omega;
+  const slipF=Math.atan2(u*sinD-frontSpeed*cosD,Math.max(3,Math.abs(u*cosD+frontSpeed*sinD)));
+  const slipR=Math.atan2(-rearSpeed,Math.max(3,Math.abs(u)));
+  const snap=smooth((Math.abs(c.steer-oldSteer)/dt-2)/4)*smooth((v-5)/6);
+  const skid=smooth((Math.abs(slipR)-.093)/.23);
+  const slide=clamp(skid+lock*.32+snap*(wet?.54:.06),0,1);
+  c.slide=lag(c.slide,slide,slide>c.slide?14:4,dt);
+  // Сила в пятне контакта: рост до пика, затем снижение при скольжении.
+  const ff=limitF*Math.tanh(slipF*17)*(1-.24*smooth((Math.abs(slipF)-.19)/.36));
+  const fr=limitR*rearReserve*Math.tanh(slipR*19)*(1-c.slide*(wet?.25:.12));
+  const fy=ff*cosD;
+  c.wheelspin=lag(c.wheelspin,smooth((drive/limitR+Math.abs(fr)/limitR-.97)/.36)*c.throttle,10,dt);
+  c.lock=lock;
+  const rolling=contactScale*smooth((v-1.6)/4.5);
+  c.tireFront=rolling*(.6*smooth((Math.abs(ff)/limitF-.52)/.47)+.4*smooth((Math.abs(slipF)-.10)/.15));
+  const scrub=.62*smooth((Math.abs(fr)/limitR-.56)/.42)+.38*skid;
+  c.tireRear=rolling*clamp(Math.max(scrub,brakeFraction*brakeFraction*.42+lock*.7,c.wheelspin)+.15*c.slide,0,1);
+  const yawAccel=(frontArm*fy-rearArm*fr)/cfg.inertia;
+  c.yaw=clamp(c.yaw+dt*(yawAccel-c.yaw*(.38+.9*brake)),-5,5);
+  c.spin*=Math.exp(-dt*2.35);
+  if(v<2)c.yaw*=Math.exp(-(2-v)*dt*6);
+  c.h=angle(c.h+(c.yaw+c.spin)*dt);
+  c.lean=lag(c.lean,clamp((fy+fr)/14,-1,1),8,dt);
+  // Работа повёрнутых передних шин уменьшает скорость. Учитываем качение,
+  // сплошную заднюю ось, аэродинамику и торможение двигателем.
+  const drag=(cfg.rolling*9.81+.085*Math.abs(omega))*contactScale+cfg.air*v*v/mass+
+   .27*(1-c.throttle)*smooth((rpmAxle-1400)/530)*contactScale;
+  const rollingLoss=drag*(1-brake);
+  const decel=Math.abs(u)>1e-5?Math.min(Math.abs(u)/dt,brakeUse+rollingLoss):0;
+  let fwd=u+(Math.min(drive,limitR)-Math.sign(u)*decel-ff*sinD)*dt;
+  let side=w+(fy+fr)*dt;
+  if(v<.085&&drive<.04&&Math.abs(omega)<.32)fwd=side=0;
+  // Выход из упора носом. Короткая помощь при удержании тормоза у ограждения.
+  const stuck=v<.32&&Math.abs(c.offset)>track.half[old]-1.13&&
+   Math.sin(c.h-track.heading[old])*Math.sign(c.offset)>(c.cool>0?.25:.48);
+  if(brake>.65&&input.gas<.05&&(stuck||c.backHold>=.45)){
+   c.backHold=(c.backHold||0)+dt;
+   if(c.backHold>=.45&&c.backHold<1.85)fwd=-Math.min(1.45,Math.max(0,-u)+2*dt)
+  }else c.backHold=0;
+  c.decel=lag(c.decel,(u-fwd)/dt,10,dt);
+  const prevX=c.vx,prevZ=c.vz;
+  c.vx=fwd*sx+side*cz;c.vz=-fwd*cz+side*sx;
+  c.x+=(prevX+c.vx)*.5*dt;c.z+=(prevZ+c.vz)*.5*dt;
+  let min=Infinity;
+  for(let j=-6;j<=6;j++){
+   const k=track.wrap(old+j),p=track.pts[k],d=(c.x-p.x)**2+(c.z-p.z)**2;
    if(d<min){min=d;c.i=k}
+  }
+  contact(c,track,dt);
+  c.speed=Math.hypot(c.vx,c.vz)
  }
- wallContact(c,dt);
- c.speed=Math.hypot(c.vx,c.vz);
- timing(o,dt);
+ function limits(track,wet){
+  const {curvature,ds,wrap,N}=track;
+  const cap=curvature.map(k=>Math.min(21,Math.sqrt((wet?10.58:16.27)/Math.max(.01,Math.abs(k)))));
+  for(let k=2*N-1;k>=0;k--){
+   const i=wrap(k);
+   cap[i]=Math.min(cap[i],Math.sqrt(cap[wrap(i+1)]**2+2*ds*(wet?5.42:7.54)))
+  }
+  return cap
+ }
+ function pilot(c,input,wet,track){
+  const goal=track.racing[track.wrap(c.i+Math.round(4+c.speed*1.16))];
+  const ang=angle(Math.atan2(goal.x-c.x,c.z-goal.z)-c.h);
+  const steer=clamp(ang*2.1-c.yaw*.12,-1,1);
+  input.l=Math.max(0,-steer);input.r=Math.max(0,steer);
+  const cap=track.suggested[+wet][track.wrap(c.i+(wet?8:13))]*(wet?.95:1.05);
+  input.gas=clamp((cap-c.speed)*2+.75,0,1);
+  input.brake=clamp((c.speed-cap)*1.2,0,.68)
+ }
+ return {gx,cfg,torque,steerAngle,braking,contact,step,limits,pilot}
+}
+
+const dynamics=createKartDynamics(),gx=dynamics.gx,shaftTorque=dynamics.torque;
+const circuit={N,pts,ds,half,outer,at,wrap,heading,curvature,racing,
+ pit:{side:1,entry:wrap(pitStart),length:pitEnd-pitStart,divider:[splitStart-pitStart,splitEnd-pitStart]},
+ pitAt:i=>station(i)>pitStart&&station(i)<pitEnd?station(i)-pitStart:-1};
+const suggested=circuit.suggested=[dynamics.limits(circuit,false),dynamics.limits(circuit,true)];
+function wallContact(c,dt){dynamics.contact(c,circuit,dt)}
+function integrate(dt){
+ const old=car.i;simTime+=dt;
+ dynamics.step(car,inputs,{wet,mass},circuit,dt);
+ timing(old,dt)
 }
 
 // world
@@ -1134,16 +1217,46 @@ function tower(x,z,w,h,yaw=0){
 for(let k=0;k<6;k++)tower(-95,-103+41*k,37,32+rand()*22,TA/2);
 for(let k=0;k<4;k++)tower(-108+k*68,155+rand()*11,38,17+rand()*9);
 tower(-64,-126,37,28);tower(66,-121,29,25);
-const shopMat=Lambert({map:tex(1536,384,(g,w,h)=>{
- g.fillStyle='#ac9770';g.fillRect(0,0,w,h);
- for(let y=0;y<240;y+=8){g.fillStyle='#524534';g.fillRect(0,y,w,2)}
- g.fillStyle='#433f39';g.fillRect(1140,0,396,258);g.fillStyle='#2d3e48';g.fillRect(0,253,w,131);
- for(let x=0;x<w;x+=36){g.fillStyle='#798992';g.fillRect(x,260,32,93);g.fillStyle='#43515c';g.fillRect(x,275,32,35)}
- g.fillStyle='#ffffff';g.font='bold 124px Arial';g.fillText('Green',612,178);g.fillStyle='#99c822';g.beginPath();g.ellipse(555,132,34,62,-.52,0,TAU);g.fill();
- g.fillStyle='#fff';g.font='italic 900 78px Arial';g.fillText('КИНО',1190,145);g.fillText('КАФЕ',140,145)
-})});
-box(6,7.1,-109,76,14.2,19,0x9c835f);plane(world,shopMat,76,14.2,6,7.1,-99.43,0);
-for(let k=-6;k<=6;k++)box(6+6*k,6.96,-99.35,.124,14,.12,0xc9bd9b);
+
+// 76 x 14.2 m. The posts meet the top of the glazing, below the sign panels.
+function drawClubFront(g,w,h){
+ const rect=(x,y,b,a,colour)=>{g.fillStyle=colour;g.fillRect(x,y,b,a)};
+ const step=w/3;
+ rect(0,0,w,h,'#b39975');
+ for(let y=5;y<h;y+=8)rect(0,y,w,1,'#856f53');
+ rect(0,0,w,8,'#525260');
+ rect(0,11,w,4,'#ecdcb8');
+ rect(0,244,w,140,'#273540');
+ for(let i=0;i<57;i++){
+  const x=i*w/57;
+  rect(x+2,257,w/57-4,106,'#758997');
+  rect(x+2,277,w/57-4,72,'#475967');
+  rect(x+2,350,w/57-4,13,'#566878')
+ }
+ rect(0,240,w,8,'#bfbbae');rect(0,249,w,5,'#18232b');
+ function panel(col,text,size){
+  const x=step*col+10,b=step-20;
+  rect(x,29,b,202,'#695e55');
+  rect(x,24,b,202,'#d7cdbf');
+  rect(x+3,27,b-6,196,col===1?'#402066':'#1c1d28');
+  rect(x+3,216,b-6,7,col===1?'#b479ff':'#8c5ac8');
+  g.save();
+  g.font='900 '+size+'px Arial, Helvetica, sans-serif';
+  g.textAlign='center';g.textBaseline='alphabetic';
+  const m=g.measureText(text),ascent=m.actualBoundingBoxAscent??size*.72,descent=m.actualBoundingBoxDescent??0;
+  // Optical centering also works with the iOS Cyrillic fallback.
+  const optical=((m.actualBoundingBoxLeft??0)-(m.actualBoundingBoxRight??0))/2;
+  const scale=Math.min(1,(b-66)/Math.max(1,m.width));
+  g.translate(x+b/2,121);g.scale(scale,1);
+  g.fillStyle='#0c0819';g.fillText(text,optical,(ascent-descent)/2+4);
+  g.fillStyle='#fff';g.fillText(text,optical,(ascent-descent)/2);
+  g.restore()
+ }
+ panel(0,'КАЛЬЯННАЯ',132);panel(1,'ALL STARS',152);panel(2,'КАРТИНГ',132)
+}
+const shopMat=flat({map:tex(2048,384,drawClubFront,false)});
+box(6,7.1,-130,76,14.2,19,0x9c835f);plane(world,shopMat,76,14.2,6,7.1,-120.43,0);
+for(let k=-6;k<=6;k++)box(6+6*k,2.56,-120.35,.124,5.12,.12,0xc9bd9b);
 for(let j=0;j<42;j++){
  const x=j<22?49+rand()*3:-31+3*(j-22),z=j<22?-18+j*4:86+rand()*2,a=j<22?TA/2:0;
  const co=[0xedf1eb,0xd1d4d7,0x883531,0x394b60,0x242c32][j%5];
@@ -1708,7 +1821,7 @@ for(const [name,arr,size] of [['position',hintPos,3],['color',hintCol,3],['uv',h
 mesh(guide,hintGeo,lineMat).frustumCulled=false;
 function updateGuide(){
  guide.visible=help&&!car.pit&&pageName!=='home';if(!guide.visible)return;
- const speeds=suggested[+wet],a=(wet?7.1:9.94)*Math.sqrt(175/mass);
+ const speeds=suggested[+wet],a=dynamics.braking(wet,mass)*.91;
  for(let j=0;j<hintCount;j++){
   const i=wrap(car.i-8+j),p=racing[i],t=heading[i],distance=(j-8)*ds;
   const estimated=car.speed**2+Math.max(distance,0)*2*shaftTorque(car.rpm)*gx.reduction*gx.efficiency/(gx.radius*mass);
@@ -1785,7 +1898,7 @@ function pose(dt){
  helmet.rotation.x=-.055-.066*inputs.brake-.11*jolt;
  stopLight.color.setHex(inputs.brake>.03?0xff293c:0x871327);
  for(const {front,spinner,holder,R,s} of wheelParts){
-   if(front)holder.rotation.y=-c.steer*.42*(1+.09*c.steer*s)/(1+.002*c.speed*c.speed);
+   if(front)holder.rotation.y=-dynamics.steerAngle(c.steer,c.speed)*(1+.09*c.steer*s);
    spinner.rotation.x-=dt*(c.speed*(front?1:1-.77*c.lock)+(front?0:c.wheelspin*2.7))/R
  }
  const drift=angle(Math.atan2(c.vx,-c.vz)-c.h)*clamp(c.speed*.24,0,1);
@@ -1850,7 +1963,11 @@ function note(msg){
 const rev=Array.from({length:14},()=>$('rev').appendChild(document.createElement('i')));
 const put=(id,t)=>{if($(id).textContent!==String(t))$(id).textContent=t};
 function hud(){
- const kph=Math.round(car.speed*3.6);put('speed',kph);telemetry();put('timer',clockText(elapsed));put('best',best?clockText(best.time):'--:--.---');
+ const kph=Math.round(car.speed*3.6);put('speed',kph);telemetry();put('timer',clockText(elapsed));
+ const recent=lastFinish&&simTime<lastFinish.until?lastFinish:null;
+ put('best',recent?clockText(recent.time):best?clockText(best.time):'--:--.---');
+ put('bestLabel',recent?recent.record?'РЕКОРД':'ПРОШЛЫЙ':'ЛУЧШИЙ');
+ $('best').style.color=recent?(recent.record?'#9bffbc':'#e2cbff'):'';
  put('lap',car.pit?'ПИТЛЕЙН':demo?'ПРОСМОТР':'КРУГ '+pad(lap));rev.forEach((v,j)=>v.classList.toggle('lit',j<14*clamp((car.rpm-1300)/2300,0,1)));
  tvHud()
 }
@@ -1893,14 +2010,7 @@ try{
  const kg=Number(localStorage.getItem('kerby-driver-kg'));
  if(kg>=45&&kg<=120&&kg%5===0)driverKg=kg
 }catch{}
-function autopilot(){
- const c=car,goal=at(c.i+Math.round(4+c.speed*1.1));
- const ang=angle(Math.atan2(goal.x-c.x,c.z-goal.z)-c.h);
- const steer=clamp(ang*(wet?4.2:5.3)-c.yaw*.28,-1,1);
- inputs.l=Math.max(0,-steer);inputs.r=Math.max(0,steer);
- const cap=suggested[+wet][wrap(c.i+(wet?6:7))]*(wet?1:1.015);
- inputs.gas=clamp((cap-c.speed)*3+.4,0,1);inputs.brake=clamp((c.speed-cap)*1.3,0,.9)
-}
+function autopilot(){dynamics.pilot(car,inputs,wet,circuit)}
 function weather(value){
  if(wet===value)return;
  wet=value;roadColor.value=+wet;
